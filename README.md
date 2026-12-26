@@ -23,7 +23,7 @@ format; none of them was measured.
 
 ```bash
 python3 -m venv backend/.venv
-backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
+backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-dev.txt
 backend/.venv/bin/python -m pytest backend
 ```
 
