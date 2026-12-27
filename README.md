@@ -1,8 +1,10 @@
 # ALB-SAM
 
 Line balancing and capacity from an operation sequence: takt, stations, people, machines and output.
-The app is being built in pieces, in the order the build plan sets: the reader for the shared sequence file is in,
-the web app it lives in is set up, and its screens come in later pull requests. What it will do, and how it is
+The app is being built in pieces, in the order the build plan sets. So far: the reader for the shared sequence file,
+and the screen that loads a sequence file saved by the Sequence builder, keeps it in a local database as it came and
+shows its steps, read only. A file the reader refuses is turned away with one line for each problem, naming the step.
+Takt and the target line come next. What it will do, and how it is
 checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
@@ -48,7 +50,9 @@ npm run build
 npm run backend
 ```
 
-`npm run test:e2e` builds the page and starts the real backend itself, so stop your own backend first. The two ports
+The loaded sequences live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
+elsewhere. `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of its own, so
+stop your own backend first. The two ports
 are set in `.env.example`: copy it to `.env` at the repository's root to change them.
 
 `backend/requirements*.txt` are generated from the `.in` files, in `backend/`, with
@@ -66,6 +70,7 @@ MIT. Made by Manuel Campos.
 
 Balanceo de línea y capacidad a partir de una secuencia de operaciones. La aplicación se construye por
 piezas: ya están el lector del archivo de secuencia, una copia exacta del formato del
-[Sequence builder](https://github.com/ccmanuelf/sequence-builder) revisada por una prueba, y la aplicación web que lo
-usa; sus pantallas llegan en pull requests posteriores. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+[Sequence builder](https://github.com/ccmanuelf/sequence-builder) revisada por una prueba, y la pantalla que carga un archivo de
+secuencia, lo guarda tal como llegó en una base de datos local (`backend/data/alb-sam.db`, solo en tu máquina) y muestra
+sus pasos, solo lectura; el takt y la línea objetivo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
