@@ -46,7 +46,7 @@ test('the Guide button opens the user guide, with every section in English, then
   await page.getByRole('button', { name: 'Spanish' }).click()
   await expectEverySection(page, 'es')
   // The Spanish guide says the reader's refusal lines appear in English, and quotes one as the reader words it.
-  await expect(page.getByTestId('user-guide')).toContainText('aparecen en inglés')
+  await expect(page.getByTestId('user-guide')).toContainText('en inglés aun con la interfaz en español')
   await expect(page.getByTestId('user-guide').getByTestId('example-result').first()).toHaveText('S20: predecessor S99 is not in this file')
 })
 
