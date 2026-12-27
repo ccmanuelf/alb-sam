@@ -146,5 +146,71 @@
       "targetStep": "Línea del ciclo objetivo",
       "pfdNote": "La eficiencia planeada se mantiene aparte de las tolerancias personales, por fatiga y por demoras de máquina (PFD). Esas ya vienen dentro del SAM de cada paso, aplicadas una sola vez como × (1 + tolerancia), así que aquí no se aplican y ninguna pérdida se cuenta dos veces. El takt en sí no lleva eficiencia."
     }
+  },
+  "guide": {
+    "open": "Guía",
+    "heading": "Guía de uso",
+    "lead": "Qué hace cada parte de ALB-SAM y, donde calcula, la fórmula y ejemplos resueltos que usted puede revisar a mano. La guía es ayuda fija: no envía ni guarda nada.",
+    "back": "Volver a la aplicación",
+    "example": "Ejemplo resuelto {n}",
+    "given": "Datos",
+    "result": "Resultado",
+    "source": "Fuente",
+    "formulas": "Fórmulas",
+    "sections": {
+      "load": {
+        "title": "Cargar un archivo de secuencia",
+        "body": {
+          "what": "ALB-SAM carga una versión guardada de una secuencia: el archivo del Sequence builder, formato versión 1. El lector revisa: JSON en UTF-8, de 5 MB como máximo; solo los campos del formato, cada uno con su tipo; ningún minuto permitido guardado (quien lea el archivo los calcula con los minutos básicos y los ajustes); ningún id de paso ni fase repetidos; cada predecesor dentro del archivo, nunca el propio paso; ningún ciclo de predecesores.",
+          "refused": "Un archivo rechazado no se guarda. Usted ve una línea por problema, y la de un paso empieza con su id, para que pueda corregirlo en el Sequence builder.",
+          "messages": "Esas líneas vienen, en inglés aun con la interfaz en español, del lector que se comparte con el Sequence builder.",
+          "kept": "ALB-SAM nunca edita una secuencia: guarda el archivo tal como se cargó, solo lectura, y rechaza la misma versión cargada de nuevo con otro contenido. Los archivos quedan en una base de datos donde corre ALB-SAM (backend/data/alb-sam.db, salvo que ALB_SAM_DB indique otro); las funciones construidas hasta ahora no envían nada fuera de esta máquina."
+        },
+        "examples": {
+          "unknownPredecessor": {
+            "given": "El archivo de ejemplo compartido format/examples/invalid/unknown-predecessor.json, cuyo paso S20 indica un predecesor S99 que el archivo no tiene",
+            "result": "S20: predecessor S99 is not in this file",
+            "source": "Los archivos de ejemplo compartidos con los que prueban el Sequence builder y ALB-SAM (SPEC, AC1)"
+          }
+        }
+      },
+      "takt": {
+        "title": "Takt y la línea del ciclo objetivo",
+        "body": {
+          "inputs": "Los descansos son los regulares. La eficiencia planeada son las pérdidas de línea más allá de PFD, 85% por omisión.",
+          "rounding": "Cada resultado se usa redondeado como se muestra, los minutos a 2 decimales.",
+          "pfd": "El takt no lleva eficiencia. Las tolerancias PFD (personales, por fatiga y por demoras de máquina) ya vienen dentro del SAM de cada paso, y la eficiencia planeada cuenta solo las pérdidas más allá de ellas, nunca como ÷ 0,85: ninguna pérdida se cuenta dos veces. Las personas se calcularán con la línea objetivo cuando lleguen las estaciones y el balanceo; la franja sombreada hasta el takt son pérdidas planeadas, no tiempo de sobra.",
+          "refused": "Los datos se revisan antes de cualquier división. Se rechaza, nombrando el dato: un campo vacío (nunca se toma como 0) o un valor que no es número; descansos o paro planeado menores que 0; turno o demanda de 0 o menos; eficiencia de 0 o menos, o mayor que 100; ningún tiempo disponible; un dato o un takt demasiado grande para conservar dos decimales; un takt o un ciclo objetivo demasiado pequeño para mostrarse con dos decimales. Los escenarios no se guardan."
+        },
+        "formulas": {
+          "available": "Tiempo disponible, min = (((Turno, min) − (Descansos, min)) − (Paro planeado, min))",
+          "takt": "Takt, min = ((Tiempo disponible, min) ÷ (Demanda, piezas))",
+          "efficiency": "Eficiencia planeada, como decimal = ((Eficiencia planeada, %) ÷ (100))",
+          "target": "Ciclo objetivo, min = ((Takt, min) × (Eficiencia planeada, como decimal))"
+        },
+        "examples": {
+          "breaks": {
+            "given": "Turno 480 min, descansos 40 min, paro planeado 0 min, demanda 85 piezas, eficiencia planeada 85%",
+            "result": "tiempo disponible 440 min; takt 5,18 min",
+            "source": "Roser, “How to determine Takt Times”, AllAboutLean, https://www.allaboutlean.com/takt-times/, consultado el 2026-12-10: el takt es el tiempo disponible ÷ la demanda, sin los descansos regulares"
+          },
+          "lexicon": {
+            "given": "Turno 480 min, descansos 0 min, paro planeado 0 min, demanda 240 piezas, eficiencia planeada 85%",
+            "result": "takt 2,00 min",
+            "source": "Lean Enterprise Institute, Lean Lexicon, “Takt Time”, https://www.lean.org/lexicon-terms/takt-time/, consultado el 2026-12-10"
+          },
+          "target": {
+            "given": "Turno 60 min, descansos 0 min, paro planeado 0 min, demanda 60 piezas, eficiencia planeada 80%",
+            "result": "takt 1,00 min (60 s); ciclo objetivo 0,80 min (48 s)",
+            "source": "Roser, “Line Balancing Part 3 – OEE Caveats”, AllAboutLean, https://www.allaboutlean.com/line-balancing-3/, consultado el 2026-12-10: ciclo objetivo = takt × eficiencia"
+          },
+          "noDemand": {
+            "given": "Turno 480 min, descansos 40 min, paro planeado 0 min, demanda 0 piezas, eficiencia planeada 85%",
+            "result": "se rechaza antes de cualquier división, nombrando la demanda",
+            "source": "La SPEC de esta aplicación, escenario S9"
+          }
+        }
+      }
+    }
   }
 }
