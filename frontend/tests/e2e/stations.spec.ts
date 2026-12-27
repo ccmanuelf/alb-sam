@@ -86,7 +86,7 @@ test('stations are proposed by ranked positional weight, with a stacked chart an
   // S10 0.23 (weight 1.01), S20 0.6, S25 0.18: S10 to station 1; S20 would make it 0.83, so station 2; S25
   // after S10 makes station 1 0.41. S30, whose time basis is per bundle, is left out.
   await expect(balance.getByTestId('station-total')).toHaveText(['Station 1: 0.41 min', 'Station 2: 0.6 min'])
-  await expect(balance.getByTestId('station').first().getByTestId('station-step')).toHaveText([/^\s*S10\s*Match front and back\s*0\.23\s*1\.01\s*$/, /^\s*S25\s*Sew label\s*0\.18\s*0\.18\s*$/])
+  await expect(balance.getByTestId('station').first().getByTestId('station-step')).toHaveText([/^\s*S10\s*Match front and back\s*0\.23\s*1\.01\s*0\.23\s*At the rate\s*A\s*B\s*C\s*$/, /^\s*S25\s*Sew label\s*0\.18\s*0\.18\s*0\.18\s*At the rate\s*A\s*B\s*C\s*$/])
   await expect(balance.getByTestId('left-out')).toHaveText('Left out, because their time basis is per bundle, until bundles are spread over their pieces: S30.')
   await expect(balance.getByTestId('balance-settings')).toHaveText('Allowed minutes from the file: basic minutes plus 15% personal and fatigue, and for machine steps 5% machine delay too.')
   await expect(balance.getByTestId('balance-flags')).toHaveCount(0)
@@ -100,9 +100,9 @@ test('stations are proposed by ranked positional weight, with a stacked chart an
   expect((await api.json()).stations.map((station: { op_ids: string[] }) => station.op_ids)).toEqual([['S10', 'S25'], ['S20']])
 
   const chart = balance.getByTestId('balance-chart')
-  await expect(chart.getByRole('img')).toHaveAttribute('aria-label', 'Stacked chart: 2 stations, each bar its steps\' allowed minutes, with takt at 1.00 min and the target cycle line at 0.80 min.')
+  await expect(chart.getByRole('img')).toHaveAttribute('aria-label', 'Stacked chart: 2 stations, each bar its steps\' minutes for the station\'s operator, with takt at 1.00 min and the target cycle line at 0.80 min.')
   await expect(chart.getByTestId('balance-key').getByRole('listitem')).toHaveText([
-    'Each bar is a station, its steps stacked; a red bar is past the target line',
+    'Each bar is a station, its steps stacked at their minutes for its operator; a red bar is past the target line',
     'Dashed line: takt, 1.00 min',
     'Solid line: target cycle, 0.80 min',
   ])

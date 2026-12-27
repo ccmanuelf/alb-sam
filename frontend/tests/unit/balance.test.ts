@@ -1,4 +1,5 @@
 import type { Balance } from '@/lib/api'
+import type { App } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
@@ -45,22 +46,39 @@ const balance: Balance = {
   },
   settings: { personal_fatigue_percent: 15, machine_delay_percent: 5 },
   steps: [
-    { op_id: 'S10', step: 10, operation: 'Match front and back', kind: 'manual', basic_time_min: 0.2, allowed_min: '0.23', weight_min: '1.01', rank: 1 },
-    { op_id: 'S20', step: 20, operation: 'Sew side seams', kind: 'machine_held', basic_time_min: 0.5, allowed_min: '0.6', weight_min: '0.6', rank: 2 },
-    { op_id: 'S25', step: 25, operation: 'Sew label', kind: 'machine_held', basic_time_min: 0.15, allowed_min: '0.18', weight_min: '0.18', rank: 3 },
+    { op_id: 'S10', step: 10, operation: 'Match front and back', kind: 'manual', basic_time_min: 0.2, allowed_min: '0.23', weight_min: '1.01', rank: 1, crew_size: 1, machine_tool: null, machine_run_min: '0' },
+    { op_id: 'S20', step: 20, operation: 'Sew side seams', kind: 'machine_held', basic_time_min: 0.5, allowed_min: '0.6', weight_min: '0.6', rank: 2, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
+    { op_id: 'S25', step: 25, operation: 'Sew label', kind: 'machine_held', basic_time_min: 0.15, allowed_min: '0.18', weight_min: '0.18', rank: 3, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
   ],
   stations: [
-    { number: 1, op_ids: ['S10', 'S25'], allowed_min: '0.41', over_target: false, over_by_min: '0' },
-    { number: 2, op_ids: ['S20'], allowed_min: '0.6', over_target: false, over_by_min: '0' },
+    { number: 1, op_ids: ['S10', 'S25'], allowed_min: '0.41', operator: null, rate_pct: '100', operator_min: '0.41', operator_min_value: 0.41, over_target: false, over_by_min: '0', steps_operator: [{ op_id: 'S10', grade: null, pct: '100', operator_min: '0.23', operator_min_value: 0.23 }, { op_id: 'S25', grade: null, pct: '100', operator_min: '0.18', operator_min_value: 0.18 }], people: 1, machine_tools: ['Lockstitch'] },
+    { number: 2, op_ids: ['S20'], allowed_min: '0.6', operator: null, rate_pct: '100', operator_min: '0.6', operator_min_value: 0.6, over_target: false, over_by_min: '0', steps_operator: [{ op_id: 'S20', grade: null, pct: '100', operator_min: '0.6', operator_min_value: 0.6 }], people: 1, machine_tools: ['Lockstitch'] },
   ],
   flags: [],
   left_out: [{ op_id: 'S30', operation: 'Tie and pass bundle', reason: 'per_bundle' }],
   moved: null,
+  people_total: 2,
+  machines: [{ machine_tool: 'Lockstitch', op_ids: ['S20', 'S25'], allowed_min: '0.78', run_min: '0', piece_min: '0.78', needed: '0.975', whole: 1 }],
+  machine_inputs: { demand_pieces: '60', available_min: '60', efficiency: '0.8' },
+  grades: [{ name: 'A', pct: 100 }, { name: 'B', pct: 60 }, { name: 'C', pct: 40 }],
+  operators: [],
+  grades_dropped: [],
+}
+
+// The operators the page staffs the two stations with after the first answer, as it sends them.
+const staffedTwo = {
+  grades: [{ name: 'A', pct: 100 }, { name: 'B', pct: 60 }, { name: 'C', pct: 40 }],
+  operators: [{ name: 'Operator 1', rate_pct: 100, station: 1, grades: {} }, { name: 'Operator 2', rate_pct: 100, station: 2, grades: {} }],
 }
 
 const t = (locale: 'en' | 'es') => (key: string, values?: Record<string, unknown>) => i18n.global.t(key, values ?? {}, { locale })
 
+// The screen mounted by a test, unmounted after it, so a timer it set can't ask after the test ends.
+let mounted: App | null = null
+
 afterEach(() => {
+  mounted?.unmount()
+  mounted = null
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -125,7 +143,7 @@ describe('the stations chart, as the place to move a step', () => {
 
 describe('the stations words', () => {
   it('words a flag and a refused move in plain words, naming the steps, in each language', () => {
-    const flag = { reason: 'station_past_target' as const, station: 1, allowed_min: '1.01', over_by_min: '0.21' }
+    const flag = { reason: 'station_past_target' as const, station: 1, operator_min: '1.01', over_by_min: '0.21' }
     expect(flagText(flag, balance, t('en'), 'en')).toBe('Station 1 is at 1.01 min, past the target cycle line at 0.80 min by 0.21 min.')
     expect(flagText(flag, balance, t('es'), 'es')).toBe('La estación 1 está en 1,01 min, pasa la línea del ciclo objetivo de 0,80 min por 0,21 min.')
     const problem = { reason: 'follower_earlier' as const, op_id: 'S10', station: 2, other: 'S25', other_station: 1, to: 2 }
@@ -133,6 +151,10 @@ describe('the stations words', () => {
     expect(refusalText(problem, t('es'))).toBe('S10 no puede ir a la estación 2: S25, que debe ir después, está en la estación 1.')
   })
 })
+
+function moves(sent: { path: string, body: unknown }[]) {
+  return sent.filter(item => (item.body as { move?: unknown }).move)
+}
 
 async function settle() {
   for (let i = 0; i < 5; i++) {
@@ -154,11 +176,12 @@ describe('the stations screen', () => {
     i18n.global.locale.value = 'en'
     const host = document.createElement('div')
     document.body.append(host)
-    createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs }).use(i18n).mount(host)
+    mounted = createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs })
+    mounted.use(i18n).mount(host)
 
     host.querySelector<HTMLButtonElement>('[data-testid="propose"]')!.click()
     await settle()
-    expect(sent[0]).toEqual({ path: '/api/balance', body: { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs } })
+    expect(sent[0]).toEqual({ path: '/api/balance', body: { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs, skill: { operators: [] } } })
     expect([...host.querySelectorAll('[data-testid="station-total"]')].map(el => el.textContent)).toEqual(['Station 1: 0.41 min', 'Station 2: 0.6 min'])
     expect(host.querySelector('[data-testid="left-out"]')!.textContent).toContain('S30')
 
@@ -173,11 +196,13 @@ describe('the stations screen', () => {
     await settle()
     host.querySelector<HTMLFormElement>('[data-testid="move-form"]')!.requestSubmit()
     await settle()
-    expect(sent[1]).toEqual({ path: '/api/balance/stations', body: {
+    // Moves only: the page also asks again, without a move, once it has staffed the stations (lib/staffing.ts).
+    expect(moves(sent)[0]).toEqual({ path: '/api/balance/stations', body: {
       sequence: { key: 'product-2', version: 1 },
       scenario: balance.takt.inputs,
       stations: [['S10', 'S25'], ['S20']],
       move: { op_id: 'S10', to: 2 },
+      skill: staffedTwo,
     } })
     expect(host.querySelector('[data-testid="move-refusal"] li')!.textContent).toBe('S10 cannot go to station 2: S25, which must follow it, is in station 1.')
   })
@@ -191,7 +216,8 @@ describe('the stations screen', () => {
     i18n.global.locale.value = 'en'
     const host = document.createElement('div')
     document.body.append(host)
-    createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs }).use(i18n).mount(host)
+    mounted = createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs })
+    mounted.use(i18n).mount(host)
     host.querySelector<HTMLButtonElement>('[data-testid="propose"]')!.click()
     await settle()
     const selection = () => host.querySelector('[data-testid="chart-selection"]')!.textContent!.trim()
@@ -208,22 +234,23 @@ describe('the stations screen', () => {
     await settle()
     expect(selection()).toBe('To move a step on the chart, click its segment, then another station\'s bar or New station.')
     expect(host.querySelector('tr.chosen')).toBeNull()
-    expect(sent).toHaveLength(1)
+    expect(moves(sent)).toHaveLength(0)
 
     // Selected again, then a click anywhere in station 2's column moves it there, through the stations route.
     await click(0, 0.3)
     await click(1, 0.9)
-    expect(sent[1]).toEqual({ path: '/api/balance/stations', body: {
+    expect(moves(sent)[0]).toEqual({ path: '/api/balance/stations', body: {
       sequence: { key: 'product-2', version: 1 },
       scenario: balance.takt.inputs,
       stations: [['S10', 'S25'], ['S20']],
       move: { op_id: 'S25', to: 2 },
+      skill: staffedTwo,
     } })
     expect(selection()).toBe('To move a step on the chart, click its segment, then another station\'s bar or New station.')
 
     // To a new station: with S20 selected, the column after the last station.
     await click(1, 0.3)
     await click(2, 0.1)
-    expect((sent[2]!.body as { move: unknown }).move).toEqual({ op_id: 'S20', to: 3 })
+    expect((moves(sent)[1]!.body as { move: unknown }).move).toEqual({ op_id: 'S20', to: 3 })
   })
 })

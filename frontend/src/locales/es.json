@@ -184,11 +184,108 @@
       "newStation": "Estación nueva",
       "howToMove": "Para mover un paso en la gráfica, haga clic en su segmento y luego en la barra de otra estación o en Estación nueva.",
       "selected": "{step} seleccionado, en la estación {n}: haga clic en la barra de otra estación, o en Estación nueva, para moverlo ahí. Escape, u otro clic sobre él, quita la selección.",
-      "axis": "Minutos permitidos por pieza",
-      "aria": "Gráfica apilada: {count} estaciones, cada barra con los minutos permitidos de sus pasos, con el takt en {takt} min y la línea del ciclo objetivo en {target} min.",
-      "keyBars": "Cada barra es una estación, con sus pasos apilados; una barra roja pasa la línea objetivo",
+      "axis": "Minutos por pieza para el operario",
+      "aria": "Gráfica apilada: {count} estaciones, cada barra con los minutos de sus pasos para el operario de la estación, con el takt en {takt} min y la línea del ciclo objetivo en {target} min.",
+      "keyBars": "Cada barra es una estación, con sus pasos apilados en sus minutos para su operario; una barra roja pasa la línea objetivo",
       "keyTarget": "Línea continua: ciclo objetivo, {value} min"
     }
+  },
+  "staffing": {
+    "heading": "Operarios, cuadrillas y máquinas",
+    "help": "Un operario trabaja cada estación, a un ritmo de desempeño, 100% salvo que usted lo cambie, o a un grado en un paso donde usted elija uno. La gráfica y el señalamiento de la línea objetivo usan el tiempo de cada estación para su operario. Aquí no se guarda nada.",
+    "operatorsHeading": "Operarios",
+    "operatorName": "Operario",
+    "rate": "Ritmo, %",
+    "station": "Estación",
+    "noStation": "Sin estación",
+    "remove": "Quitar",
+    "removeNamed": "Quitar a {name}",
+    "addOperator": "Agregar un operario",
+    "defaultName": "Operario {n}",
+    "operatorN": "Fila de operario {n}",
+    "gradeN": "Fila de grado {n}",
+    "gradesHeading": "Grados",
+    "gradesHelp": "El porcentaje de la meta por hora que alcanza un operario en un paso con ese grado. La lista empieza en A 100%, B 60% y C 40% (OIT); edítela según su planta.",
+    "gradeName": "Grado",
+    "gradePct": "Porcentaje de la meta, %",
+    "addGrade": "Agregar un grado",
+    "gradeCol": "Grado",
+    "atRate": "Al ritmo",
+    "operatorCol": "Min para el operario",
+    "gradeFor": "Grado de {name} en {step}",
+    "stationOperator": "{name} al {rate}%: {value} min",
+    "noOperator": "Sin operario nombrado, al 100%: {value} min",
+    "people": "Personas: {n}",
+    "machinesAt": "Máquinas: {tools}",
+    "peopleTotal": "Personas en la línea: {n}",
+    "machinesHeading": "Máquinas",
+    "machinesHelp": "Para cada tipo de máquina que nombran los pasos: los minutos permitidos de sus pasos más su tiempo de marcha sin atención, frente a la demanda, el tiempo disponible y la eficiencia planeada de arriba. Un paso sin tipo de máquina no necesita máquina.",
+    "machineCol": "Tipo de máquina",
+    "stepsCol": "Pasos",
+    "pieceCol": "Min de máquina por pieza",
+    "neededCol": "Máquinas necesarias",
+    "wholeCol": "Máquinas enteras",
+    "noMachines": "Ningún paso de las estaciones nombra un tipo de máquina.",
+    "roundNote": "Una cifra cuya división no termina se redondea a 2 decimales, la mitad hacia arriba; las máquinas enteras y el señalamiento de la línea objetivo se calculan con el valor exacto.",
+    "refused": "Estos operarios y grados no se usaron; las cifras de abajo son de los últimos que sí:",
+    "problem": {
+      "operator": {
+        "name": {
+          "blank": "{who}: escriba un nombre.",
+          "not_text": "{who}: el nombre no es texto.",
+          "too_long": "{who}: el nombre pasa de 100 caracteres.",
+          "repeated": "{who}: otro operario ya tiene este nombre."
+        },
+        "rate_pct": {
+          "blank": "{who}: escriba un ritmo. Un campo vacío no se toma como 0.",
+          "not_a_number": "{who}: el ritmo no es un número.",
+          "not_positive": "{who}: el ritmo debe ser mayor que 0%.",
+          "over_200": "{who}: el ritmo no puede pasar de 200%."
+        },
+        "station": {
+          "taken": "{who}: la estación {station} ya tiene a {other}."
+        },
+        "grade": {
+          "grade_not_in_list": "{who}: el grado {grade} en {step} no está en la lista de grados.",
+          "not_a_step": "{who}: {step} no es un paso de las estaciones."
+        }
+      },
+      "grade": {
+        "name": {
+          "blank": "{who}: escriba un nombre.",
+          "not_text": "{who}: el nombre no es texto.",
+          "too_long": "{who}: el nombre pasa de 100 caracteres.",
+          "repeated": "{who}: otro grado ya tiene este nombre."
+        },
+        "pct": {
+          "blank": "{who}: escriba un porcentaje. Un campo vacío no se toma como 0.",
+          "not_a_number": "{who}: el porcentaje no es un número.",
+          "not_positive": "{who}: el porcentaje debe ser mayor que 0%.",
+          "over_200": "{who}: el porcentaje no puede pasar de 200%."
+        }
+      }
+    },
+    "math": {
+      "heading": "El cálculo detrás de operarios, cuadrillas y máquinas",
+      "stepTime": "Tiempo de {step} para su operario, min",
+      "allowed": "Minutos permitidos de {step}",
+      "ratePct": "Ritmo, %",
+      "gradePct": "Grado {grade}, %",
+      "stationTime": "Tiempo de la estación {n} para su operario, min",
+      "crew": "Cuadrilla de {step}",
+      "people": "Personas de la estación {n}",
+      "stationResult": "{value} min, {people} personas",
+      "piece": "Tiempo de máquina por pieza, {tool}, min",
+      "allowedOf": "Minutos permitidos de sus pasos",
+      "runOf": "Minutos de marcha de sus pasos",
+      "needed": "Máquinas necesarias, {tool}",
+      "whole": "Máquinas enteras, {tool}",
+      "machineResult": "{value} necesarias, {whole} enteras",
+      "rules": "Las personas de una estación son la cuadrilla más grande entre sus pasos, y las de la línea la suma de sus estaciones; el ritmo y los grados son del operario nombrado. El tiempo de marcha cuenta para el tiempo de máquina, no para el del operario."
+    },
+    "droppedGrade": "Se quitó el grado {grade} de {name} en {step}: el paso ya no está en la estación de {name}.",
+    "clearedGrade": "El grado {grade} se renombró o se quitó, así que se quitaron las marcas que lo usaban: {marks}.",
+    "mark": "{name} en {step}"
   },
   "guide": {
     "open": "Guía",
@@ -282,6 +379,50 @@
             "given": "Las estaciones del ejemplo 1; mover S10 a la estación 2",
             "result": "se rechaza: S25, en la estación 1, debe ir después de S10",
             "source": "El SPEC de esta aplicación, escenario S3 y AC3"
+          }
+        }
+      },
+      "skill": {
+        "title": "Habilidad, cuadrillas y máquinas",
+        "body": {
+          "skill": "Un operario trabaja cada estación a un ritmo, 100% salvo que se cambie, o a un grado por paso, de una lista editable (A 100%, B 60%, C 40% de la meta por hora). La gráfica y el señalamiento de la línea objetivo usan el tiempo de cada estación para su operario; las estaciones se proponen con minutos permitidos. Un operario se mueve con su estación. Un grado en un paso que sale de esa estación se quita; renombrar o borrar un grado quita sus marcas; la página lo avisa.",
+          "crews": "Una cuadrilla es de 1 persona cuando el archivo no la da. Las personas de una estación son su cuadrilla más grande; las de la línea, la suma.",
+          "machines": "El tiempo de marcha ocupa la máquina, no al operario. Las máquinas enteras son las máquinas necesarias exactas, redondeadas hacia arriba. Una cifra cuya división no termina se muestra redondeada a 2 decimales, la mitad hacia arriba.",
+          "refused": "Se rechaza, nombrándolo: un ritmo o grado de 0% o menos, o de más de 200%; un campo vacío; un grado que no está en la lista; un nombre repetido; una estación con dos operarios. No se guarda nada."
+        },
+        "formulas": {
+          "step": "Tiempo del paso para su operario, min = ((Minutos permitidos) ÷ ((Grado en el paso, o si no Ritmo, %) ÷ (100)))",
+          "station": "Tiempo de la estación para su operario, min = (suma de (Tiempo del paso para su operario, min))",
+          "people": "Personas de la estación = mayor de ((Cuadrilla de cada paso))",
+          "piece": "Tiempo de máquina por pieza, min = ((Minutos permitidos de sus pasos) + (Minutos de marcha de sus pasos))",
+          "needed": "Máquinas necesarias = (((Tiempo de máquina por pieza, min) × (Demanda, piezas)) ÷ ((Tiempo disponible, min) × (Eficiencia planeada, como decimal)))",
+          "whole": "Máquinas enteras = redondear hacia arriba ((Máquinas necesarias))"
+        },
+        "examples": {
+          "sarkar": {
+            "given": "Un tipo de máquina, Lockstitch, sus pasos 0,45 min permitidos y 0 min de marcha; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 800 piezas, eficiencia planeada 70%",
+            "result": "tiempo de máquina 0,45 min por pieza; máquinas necesarias 1,07; máquinas enteras 2",
+            "source": "Prasanta Sarkar, “How to Calculate Machine Requirements for Sewing Operations?”, Online Clothing Study, https://www.onlineclothingstudy.com/2011/10/how-to-calculate-machine-requirement.html, consultado el 2026-12-27, Example #1: (800 × 0,45) ÷ (480 × 70%) = 1,07 máquinas. Las 2 máquinas enteras son la regla de esta aplicación, redondear hacia arriba, decidida con el propietario el 2026-12-27"
+          },
+          "machines": {
+            "given": "Un tipo de máquina, Lockstitch, sus pasos 6 min permitidos y 1,25 min de marcha; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 400 piezas, eficiencia planeada 65%",
+            "result": "tiempo de máquina 7,25 min por pieza; máquinas necesarias 9,29; máquinas enteras 10",
+            "source": "Resuelto con la fórmula de Prasanta Sarkar, “How to Calculate Machine Requirements for Sewing Operations?”, Online Clothing Study, https://www.onlineclothingstudy.com/2011/10/how-to-calculate-machine-requirement.html, consultado el 2026-12-27: máquinas = (A × C) ÷ (B × 60 × D); no es una respuesta publicada. El término del tiempo de marcha es del SPEC de esta aplicación, escenario S6, no de Sarkar; redondear hacia arriba a máquinas enteras y mostrar 9,29 redondeado, la mitad hacia arriba, son reglas de esta aplicación, decididas con el propietario el 2026-12-27"
+          },
+          "grade": {
+            "given": "Un paso de 0,6 min permitidos, su operario en el grado B (60%)",
+            "result": "tiempo para su operario 1 min",
+            "source": "OIT, Factory Improvement Toolset, “Setting new lines: Sewing room operations”, 2019, p. 17, tabla 2, https://asiagarmenthub.net/resources/2021/sl4-setting-new-lines-sewing-room-operations-pdfen.pdf, consultado el 2026-12-10; la lista de grados: el SPEC de esta aplicación, decisión D6"
+          },
+          "rate": {
+            "given": "Una estación de 0,6 min permitidos, el ritmo de su operario 80%",
+            "result": "tiempo para su operario 0,75 min",
+            "source": "El SPEC de esta aplicación, decisión D6 (del propietario, 2026-12-26): un ritmo de desempeño por operario, 100% por omisión"
+          },
+          "crew": {
+            "given": "Una estación cuyos pasos necesitan cuadrillas de 2 y 1",
+            "result": "2 personas",
+            "source": "El SPEC de esta aplicación, escenario S6: las personas salen del tamaño de cuadrilla; la cuadrilla más grande por estación es la regla de esta aplicación, decidida con el propietario el 2026-12-27"
           }
         }
       }
