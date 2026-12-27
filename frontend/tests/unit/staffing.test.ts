@@ -39,9 +39,9 @@ const balance: Balance = {
     { op_id: 'S20', step: 20, operation: 'Trim', kind: 'manual', basic_time_min: 0.15, allowed_min: '0.15', weight_min: '0.15', rank: 2, crew_size: 1, machine_tool: null, machine_run_min: '0' },
   ],
   stations: [
-    { number: 1, op_ids: ['S10', 'S20'], allowed_min: '0.75', operator: 'Ana', rate_pct: '90', operator_min: '1.17', operator_min_value: 7 / 6, over_target: true, over_by_min: '0.37', steps_operator: [{ op_id: 'S10', grade: 'B', pct: '60', operator_min: '1', operator_min_value: 1 }, { op_id: 'S20', grade: null, pct: '90', operator_min: '0.17', operator_min_value: 1 / 6 }], people: 2, machine_tools: ['Lockstitch'] },
+    { number: 1, op_ids: ['S10', 'S20'], allowed_min: '0.75', operators: [{ name: 'Ana', rate_pct: '90', operator_min: '1.17', operator_min_value: 7 / 6, steps_operator: [{ op_id: 'S10', grade: 'B', pct: '60', operator_min: '1', operator_min_value: 1 }, { op_id: 'S20', grade: null, pct: '90', operator_min: '0.17', operator_min_value: 1 / 6 }] }], cycle_min: '1.17', cycle_min_value: 7 / 6, steps_cycle: [{ op_id: 'S10', cycle_min: '1', cycle_min_value: 1 }, { op_id: 'S20', cycle_min: '0.17', cycle_min_value: 1 / 6 }], over_target: true, over_by_min: '0.37', people: 2, machine_tools: ['Lockstitch'] },
   ],
-  flags: [{ reason: 'station_past_target', station: 1, operator_min: '1.17', over_by_min: '0.37' }],
+  flags: [{ reason: 'station_past_target', station: 1, cycle_min: '1.17', over_by_min: '0.37' }],
   left_out: [],
   moved: null,
   people_total: 2,
@@ -50,6 +50,13 @@ const balance: Balance = {
   grades: [{ name: 'A', pct: 100 }, { name: 'B', pct: 60 }, { name: 'C', pct: 40 }],
   operators: [{ name: 'Ana', rate_pct: 90, station: 1, grades: { S10: 'B' } }],
   grades_dropped: [],
+  capacity: {
+    stations: [{ number: 1, operators: [{ name: 'Ana', operator_min: '1.17' }], people: 2, cycle_min: '1.17', per_hour: '102.86', forecast_per_hour: '66.86', forecast_per_shift: '534.86' }],
+    line: { bottleneck: 1, bottleneck_operators: ['Ana'], bottleneck_cycle_min: '1.17', bottleneck_people: 2, per_hour: '102.86', per_shift: '822.86', theoretical_per_hour: '160', balance_efficiency_pct: '64.29', forecast_per_hour: '66.86', forecast_per_shift: '534.86', per_operator_per_hour: '51.43', per_operator_per_shift: '411.43', demand_per_hour: '50', demand_per_shift: '400', covers_pct: '133.71', short: false, gap_per_hour: '0', gap_per_shift: '0' },
+    reason: null,
+    inputs: { available_min: '480', hours: '8', efficiency: '0.65', demand_pieces: '400', operators: 2, labour_min: '1.35' },
+    actual: null,
+  },
 }
 
 const t = (locale: 'en' | 'es') => (key: string, values?: Record<string, unknown>) => i18n.global.t(key, values ?? {}, { locale })
@@ -135,13 +142,11 @@ describe('the words for a refused rate, grade or name', () => {
     expect(skillProblemText(grade, t('en'))).toBe('Ana: grade D on S10 is not in the grade list.')
     const blank: SkillProblem = { field: 'grade', index: 2, name: null, input: 'name', reason: 'blank' }
     expect(skillProblemText(blank, t('en'))).toBe('Grade row 2: enter a name.')
-    const taken: SkillProblem = { field: 'operator', index: 2, name: 'Luis', input: 'station', reason: 'taken', station: 1, other: 'Ana' }
-    expect(skillProblemText(taken, t('es'))).toBe('Luis: la estación 1 ya tiene a Ana.')
   })
 
   it('has a wording for every problem the backend can name', () => {
     const reasons = {
-      operator: { name: ['blank', 'not_text', 'too_long', 'repeated'], rate_pct: ['blank', 'not_a_number', 'not_positive', 'over_200'], station: ['taken'], grade: ['grade_not_in_list', 'not_a_step'] },
+      operator: { name: ['blank', 'not_text', 'too_long', 'repeated'], rate_pct: ['blank', 'not_a_number', 'not_positive', 'over_200'], grade: ['grade_not_in_list', 'not_a_step'] },
       grade: { name: ['blank', 'not_text', 'too_long', 'repeated'], pct: ['blank', 'not_a_number', 'not_positive', 'over_200'] },
     }
     for (const locale of ['en', 'es'] as const) {
@@ -156,7 +161,7 @@ describe('the words for a refused rate, grade or name', () => {
 })
 
 describe('the chart and the math view', () => {
-  it('stacks each step at its time for the station\'s operator, drawn from the backend\'s number, the rounded text for labels', () => {
+  it('stacks each step at its part of the station\'s cycle, drawn from the backend\'s number, the rounded text for labels', () => {
     const chart = stackedChart(balance, t('en'), 'en')
     expect(chart.series.map(series => series.data)).toEqual([[1], [1 / 6]])
     expect(chart.series.map(series => series.texts)).toEqual([['1'], ['0.17']])
@@ -166,11 +171,11 @@ describe('the chart and the math view', () => {
     // Four steps of 0.184 at 90% (backend/tests/test_staffing.py): each 0.20444…, rounded to 0.20; the station is
     // 0.8177…, past the 0.80 target, though the rounded texts add up to 0.80.
     const each = 0.184 / 0.9
-    const line = (op_id: string) => ({ op_id, grade: null, pct: '90', operator_min: '0.20', operator_min_value: each })
+    const line = (op_id: string) => ({ op_id, cycle_min: '0.20', cycle_min_value: each })
     const past: Balance = {
       ...balance,
       takt: { ...balance.takt, target_cycle_min: 0.8 },
-      stations: [{ ...balance.stations[0]!, op_ids: ['P', 'Q', 'R', 'S'], operator_min: '0.82', operator_min_value: 0.736 / 0.9, over_target: true, steps_operator: [line('P'), line('Q'), line('R'), line('S')] }],
+      stations: [{ ...balance.stations[0]!, op_ids: ['P', 'Q', 'R', 'S'], cycle_min: '0.82', cycle_min_value: 0.736 / 0.9, over_target: true, steps_cycle: [line('P'), line('Q'), line('R'), line('S')] }],
     }
     const chart = stackedChart(past, t('en'), 'en')
     const drawn = chart.series.reduce((sum, series) => sum + (series.data[0] ?? 0), 0)
@@ -181,7 +186,7 @@ describe('the chart and the math view', () => {
 
   it('writes every formula with each group bracketed, split into named steps, with the backend\'s figures', () => {
     const steps = staffingMath(balance, t('en'), words)
-    expect(steps.map(step => [step.title, step.result])).toEqual([['Station 1', '1.17 min, 2 people'], ['Lockstitch', '9.29 needed, 10 whole']])
+    expect(steps.map(step => [step.title, step.result])).toEqual([['Station 1', 'cycle 1.17 min, 2 people'], ['Lockstitch', '9.29 needed, 10 whole']])
     expect(steps[0]!.formulas.map(f => [asText(f.formula), asText(f.values)])).toEqual([
       ['S10 time for its operator, min = ((Allowed minutes of S10) ÷ ((Grade B, %) ÷ (100)))', '= ((0.6) ÷ ((60) ÷ (100))) = 1'],
       ['S20 time for its operator, min = ((Allowed minutes of S20) ÷ ((Rate, %) ÷ (100)))', '= ((0.15) ÷ ((90) ÷ (100))) = 0.17'],
@@ -193,6 +198,26 @@ describe('the chart and the math view', () => {
       ['Machines needed, Lockstitch = (((Machine time per piece, Lockstitch, min) × (Demand, pieces)) ÷ ((Available time, min) × (Planned efficiency, as a decimal)))', '= (((7.25) × (400)) ÷ ((480) × (0.65))) = 9.29'],
       ['Whole machines, Lockstitch = round up of ((Machines needed, Lockstitch))', '= round up of ((9.29)) = 10'],
     ])
+  })
+
+  it('with parallel operators, shows each one\'s time, the station\'s output and cycle, and its people', () => {
+    // Ana at 90% (1.17 min, as above) and Luis at 100% (0.75 min) at station 1: 60 ÷ 1.17 + 60 ÷ 0.75 = 131.43 an
+    // hour, cycle 0.46 min (the backend's figures, worked from exact times); people 2 operators × crew 2 = 4.
+    const luis = { name: 'Luis', rate_pct: '100', operator_min: '0.75', operator_min_value: 0.75, steps_operator: [{ op_id: 'S10', grade: null, pct: '100', operator_min: '0.6', operator_min_value: 0.6 }, { op_id: 'S20', grade: null, pct: '100', operator_min: '0.15', operator_min_value: 0.15 }] }
+    const two: Balance = {
+      ...balance,
+      stations: [{ ...balance.stations[0]!, operators: [balance.stations[0]!.operators[0]!, luis], cycle_min: '0.46', people: 4 }],
+      capacity: { ...balance.capacity, stations: [{ ...balance.capacity.stations[0]!, per_hour: '131.43' }] },
+    }
+    const [station] = staffingMath(two, t('en'), words)
+    expect(station!.result).toBe('cycle 0.46 min, 4 people')
+    expect(station!.formulas.map(f => [asText(f.formula), asText(f.values)]).slice(-4)).toEqual([
+      ['Output per hour, station 1 = (((60) ÷ (Station 1 time for Ana, min)) + ((60) ÷ (Station 1 time for Luis, min)))', '= (((60) ÷ (1.17)) + ((60) ÷ (0.75))) = 131.43'],
+      ['Station 1 cycle, min = ((60) ÷ (Output per hour, station 1))', '= ((60) ÷ (131.43)) = 0.46'],
+      ['Station 1 largest crew = larger of ((Crew of S10), (Crew of S20))', '= larger of ((2), (1)) = 2'],
+      ['Station 1 people = ((Station 1 operators) × (Station 1 largest crew))', '= ((2) × (2)) = 4'],
+    ])
+    expect(asText(station!.formulas[0]!.formula)).toBe('S10 time for Ana, min = ((Allowed minutes of S10) ÷ ((Grade B, %) ÷ (100)))')
   })
 })
 
@@ -215,7 +240,8 @@ describe('the staffing part of the stations screen', () => {
       // The backend echoes the operators sent and names the one at station 1; its figures are the fixture's.
       const operators = body.skill?.operators ?? []
       const first = operators.find((op: { station: number | null }) => op.station === 1)
-      const station = { ...balance.stations[0]!, operator: first?.name ?? null, rate_pct: String(first?.rate_pct ?? 100) }
+      const timed = balance.stations[0]!.operators[0]!
+      const station = { ...balance.stations[0]!, operators: [{ ...timed, name: first?.name ?? null, rate_pct: String(first?.rate_pct ?? 100) }] }
       return new Response(JSON.stringify({ ...balance, operators, stations: [station] }), { status: 200 })
     }))
     i18n.global.locale.value = 'en'
@@ -257,6 +283,42 @@ describe('the staffing part of the stations screen', () => {
     expect(sent.at(-1)!.body.skill!.operators[0]!.rate_pct).toBe(0)
     expect(host.querySelector('[data-testid="skill-refusal"] li')!.textContent).toBe('Ana: the rate must be more than 0%.')
     expect(host.querySelector('[data-testid="station-operator"]')!.textContent).toBe('Operator 1 at 100%: 1.17 min')
+  })
+
+  it('adds a parallel operator to a station from its own list, with a time and a grade pick for each operator', async () => {
+    const sent: { body: { skill?: { operators: { name: string, station: number | null }[] } } }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body))
+      sent.push({ body })
+      // The backend times each operator sent for station 1 as the fixture's operator.
+      const operators = body.skill?.operators ?? []
+      const timed = balance.stations[0]!.operators[0]!
+      const at = operators.filter((op: { station: number | null }) => op.station === 1).map((op: { name: string }) => ({ ...timed, name: op.name }))
+      return new Response(JSON.stringify({ ...balance, operators, stations: [{ ...balance.stations[0]!, operators: at.length ? at : [timed] }] }), { status: 200 })
+    }))
+    i18n.global.locale.value = 'en'
+    const host = document.createElement('div')
+    document.body.append(host)
+    mounted = createApp(StationBalance, { sequence: { key: 'line', version: 1 }, scenario: balance.takt.inputs })
+    mounted.use(i18n).mount(host)
+    host.querySelector<HTMLButtonElement>('[data-testid="propose"]')!.click()
+    await settle(250)
+
+    const add = host.querySelector<HTMLButtonElement>('[data-testid="add-to-station"]')!
+    expect(add.textContent).toBe('Add an operator to station 1')
+    add.click()
+    await settle(250)
+    expect(sent.at(-1)!.body.skill!.operators.map(op => [op.name, op.station])).toEqual([['Operator 1', 1], ['Operator 2', 1]])
+    expect([...host.querySelectorAll('[data-testid="station-operator"]')].map(span => span.textContent)).toEqual(['Operator 1 at 90%: 1.17 min', 'Operator 2 at 90%: 1.17 min'])
+    expect(host.querySelector('[data-testid="station-cycle"]')!.textContent).toBe('Cycle with 2 operators: 1.17 min')
+    expect([...host.querySelectorAll('[data-testid="station"] th')].map(th => th.textContent).slice(4)).toEqual(['Min for Operator 1', 'Grade, Operator 1', 'Min for Operator 2', 'Grade, Operator 2'])
+    expect(host.querySelectorAll('[data-testid="grade-pick"]')).toHaveLength(4)
+    // A grade picked in Operator 2's column is Operator 2's.
+    const pick = host.querySelectorAll<HTMLSelectElement>('[data-testid="grade-pick"]')[1]!
+    pick.value = 'B'
+    pick.dispatchEvent(new Event('change'))
+    await settle(250)
+    expect((sent.at(-1)!.body.skill!.operators as unknown as { grades: Record<string, string> }[]).map(op => op.grades)).toEqual([{}, { S10: 'B' }])
   })
 
   it('takes off a grade the backend dropped and clears the marks of a renamed grade, saying each in plain words', async () => {

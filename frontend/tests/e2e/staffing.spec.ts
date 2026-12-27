@@ -5,9 +5,9 @@ import { expect, test } from '@playwright/test'
 
 // SPEC S6, D6 and AC10 through the real wiring: the page, the API's balance routes with the page's operators and grade
 // list, the stored file and back. Each station gets an operator at 100%; a rate or a grade on a step changes the
-// station's time for its operator, which the chart and the target-line flag use; a rate the rules do not allow is
-// refused by name; people come from crew sizes and machines from the formula, worked for K-06. No step here needs an
-// engineer: the line leader's or planner's path, as is.
+// station's time for its operator, and so its cycle, which the chart and the target-line flag use; a rate the rules do
+// not allow is refused by name; people come from crew sizes and machines from the formula, worked for K-06. No step
+// here needs an engineer: the line leader's or planner's path, as is.
 
 const examples = fileURLToPath(new URL('../../../format/examples/', import.meta.url))
 
@@ -77,7 +77,7 @@ test('operators staff the stations; a rate and a grade change the time for the o
     },
   })
   expect(api.status()).toBe(200)
-  expect((await api.json()).stations.map((station: { operator_min: string }) => station.operator_min)).toEqual(['0.41', '1'])
+  expect((await api.json()).stations.map((station: { cycle_min: string }) => station.cycle_min)).toEqual(['0.41', '1'])
 
   // A rate of 0 is refused, named; the figures stay those of the last operators the backend took.
   await second.getByLabel('Rate, %', { exact: true }).fill('0')

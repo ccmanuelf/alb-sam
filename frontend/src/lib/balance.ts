@@ -2,8 +2,8 @@ import type { Balance, BalanceFlag, MoveProblem } from '@/lib/api'
 import { minutes } from '@/lib/takt'
 
 // What the stations screen shows of the backend's balance (backend/app/balance.py). Every figure is the backend's:
-// each step's allowed minutes and positional weight, each station's total and its time for its operator
-// (backend/app/staffing.py), and how far past the target line that time is.
+// each step's allowed minutes and positional weight, each station's total, its time for each of its operators and its
+// cycle (backend/app/staffing.py), and how far past the target line that cycle is.
 // Allowed minutes are the backend's exact figures (backend/app/allowances.py, the Sequence builder's rule), shown with
 // every digit as given, no trailing zeros; takt and the target with 2 decimals.
 
@@ -23,7 +23,7 @@ export function flagText(flag: BalanceFlag, balance: Balance, t: Translate, loca
   const target = minutes(balance.takt.target_cycle_min, locale)
   if (flag.reason === 'step_longer_than_target')
     return t('balance.flag.step_longer_than_target', { step: flag.op_id, value: allowed(flag.allowed_min, locale), target, n: flag.station })
-  return t('balance.flag.station_past_target', { n: flag.station, value: allowed(flag.operator_min, locale), target, over: allowed(flag.over_by_min, locale) })
+  return t('balance.flag.station_past_target', { n: flag.station, value: allowed(flag.cycle_min, locale), target, over: allowed(flag.over_by_min, locale) })
 }
 
 /** One line for each break a refused move would make, naming both steps. */
@@ -32,9 +32,10 @@ export function refusalText(problem: MoveProblem, t: Translate): string {
 }
 
 /**
- * The stacked chart: one bar per station, its steps stacked bottom to top in rank order, each step at its time for the
- * station's operator (the allowed minutes at 100%). Each segment is drawn from the backend's exact-enough number for
- * that time, not from its rounded text, so a station flagged past the target line is not drawn at or under it; the
+ * The stacked chart: one bar per station, its height the station's cycle, its steps stacked bottom to top in rank
+ * order, each step at its part of that cycle (with one operator, its time for that operator; with parallel operators,
+ * the cycle × its average share of their times). Each segment is drawn from the backend's exact-enough number for
+ * that part, not from its rounded text, so a station flagged past the target line is not drawn at or under it; the
  * tooltip keeps the text ("0.20"). Each layer is a series, the
  * k-th step of every station that has one; a station with fewer steps leaves that layer empty. Stations past the
  * target line are drawn as bad. Each segment's tooltip shows the backend's figure in the page's language. While a step
@@ -48,9 +49,9 @@ export function stackedChart(balance: Balance, t: Translate, locale: string, sel
   const series = Array.from({ length: layers }, (_, k) => ({
     label: t('balance.chart.layer', { n: k + 1 }),
     role: 'main' as const,
-    data: [...balance.stations.map(station => (station.steps_operator[k] ? station.steps_operator[k]!.operator_min_value : null)), ...extra],
+    data: [...balance.stations.map(station => (station.steps_cycle[k] ? station.steps_cycle[k]!.cycle_min_value : null)), ...extra],
     names: [...balance.stations.map(station => station.op_ids[k] ?? null), ...extra],
-    texts: [...balance.stations.map(station => (station.steps_operator[k] ? allowed(station.steps_operator[k]!.operator_min, locale) : null)), ...extra],
+    texts: [...balance.stations.map(station => (station.steps_cycle[k] ? allowed(station.steps_cycle[k]!.cycle_min, locale) : null)), ...extra],
   }))
   const takt = minutes(balance.takt.takt_min, locale)
   const target = minutes(balance.takt.target_cycle_min, locale)

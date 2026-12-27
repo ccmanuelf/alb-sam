@@ -9,10 +9,10 @@ import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
 import { Input } from '@/components/ui/input'
 import { allowed } from '@/lib/balance'
-import { clearedText, clearGrade, skillProblemText, staffingMath } from '@/lib/staffing'
+import { clearedText, clearGrade, skillProblemText, staffingMath, withOperator } from '@/lib/staffing'
 
-// Operators, the grade list, people and machines for the stations above (SPEC S6, D6). The page keeps the operators
-// and grades while it is open; the stations screen sends them with every balance request, and every figure here is
+// Operators, the grade list, people and machines for the stations above (SPEC S6, D6). Several operators may share a
+// station, working in parallel. The page keeps the operators and grades while it is open; the stations screen sends them with every balance request, and every figure here is
 // the backend's (backend/app/staffing.py). Each grade pick per step sits in the station list, beside its step.
 const props = defineProps<{ balance: Balance, problems: SkillProblem[] }>()
 const operators = defineModel<OperatorRow[]>('operators', { required: true })
@@ -24,10 +24,7 @@ const math = computed(() => staffingMath(props.balance, t, words.value))
 const refusal = computed(() => props.problems.map(problem => skillProblemText(problem, t)))
 
 function addOperator() {
-  let n = operators.value.length + 1
-  while (operators.value.some(op => op.name.trim() === t('staffing.defaultName', { n })))
-    n += 1
-  operators.value = [...operators.value, { name: t('staffing.defaultName', { n }), rate: 100, station: null, grades: {} }]
+  operators.value = withOperator(operators.value, null, n => t('staffing.defaultName', { n }))
 }
 
 function removeOperator(index: number) {

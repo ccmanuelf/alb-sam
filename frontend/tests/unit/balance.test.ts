@@ -51,8 +51,8 @@ const balance: Balance = {
     { op_id: 'S25', step: 25, operation: 'Sew label', kind: 'machine_held', basic_time_min: 0.15, allowed_min: '0.18', weight_min: '0.18', rank: 3, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
   ],
   stations: [
-    { number: 1, op_ids: ['S10', 'S25'], allowed_min: '0.41', operator: null, rate_pct: '100', operator_min: '0.41', operator_min_value: 0.41, over_target: false, over_by_min: '0', steps_operator: [{ op_id: 'S10', grade: null, pct: '100', operator_min: '0.23', operator_min_value: 0.23 }, { op_id: 'S25', grade: null, pct: '100', operator_min: '0.18', operator_min_value: 0.18 }], people: 1, machine_tools: ['Lockstitch'] },
-    { number: 2, op_ids: ['S20'], allowed_min: '0.6', operator: null, rate_pct: '100', operator_min: '0.6', operator_min_value: 0.6, over_target: false, over_by_min: '0', steps_operator: [{ op_id: 'S20', grade: null, pct: '100', operator_min: '0.6', operator_min_value: 0.6 }], people: 1, machine_tools: ['Lockstitch'] },
+    { number: 1, op_ids: ['S10', 'S25'], allowed_min: '0.41', operators: [{ name: null, rate_pct: '100', operator_min: '0.41', operator_min_value: 0.41, steps_operator: [{ op_id: 'S10', grade: null, pct: '100', operator_min: '0.23', operator_min_value: 0.23 }, { op_id: 'S25', grade: null, pct: '100', operator_min: '0.18', operator_min_value: 0.18 }] }], cycle_min: '0.41', cycle_min_value: 0.41, steps_cycle: [{ op_id: 'S10', cycle_min: '0.23', cycle_min_value: 0.23 }, { op_id: 'S25', cycle_min: '0.18', cycle_min_value: 0.18 }], over_target: false, over_by_min: '0', people: 1, machine_tools: ['Lockstitch'] },
+    { number: 2, op_ids: ['S20'], allowed_min: '0.6', operators: [{ name: null, rate_pct: '100', operator_min: '0.6', operator_min_value: 0.6, steps_operator: [{ op_id: 'S20', grade: null, pct: '100', operator_min: '0.6', operator_min_value: 0.6 }] }], cycle_min: '0.6', cycle_min_value: 0.6, steps_cycle: [{ op_id: 'S20', cycle_min: '0.6', cycle_min_value: 0.6 }], over_target: false, over_by_min: '0', people: 1, machine_tools: ['Lockstitch'] },
   ],
   flags: [],
   left_out: [{ op_id: 'S30', operation: 'Tie and pass bundle', reason: 'per_bundle' }],
@@ -63,6 +63,16 @@ const balance: Balance = {
   grades: [{ name: 'A', pct: 100 }, { name: 'B', pct: 60 }, { name: 'C', pct: 40 }],
   operators: [],
   grades_dropped: [],
+  capacity: {
+    stations: [
+      { number: 1, operators: [{ name: null, operator_min: '0.41' }], people: 1, cycle_min: '0.41', per_hour: '146.34', forecast_per_hour: '117.07', forecast_per_shift: '117.07' },
+      { number: 2, operators: [{ name: null, operator_min: '0.6' }], people: 1, cycle_min: '0.6', per_hour: '100', forecast_per_hour: '80', forecast_per_shift: '80' },
+    ],
+    line: { bottleneck: 2, bottleneck_operators: [null], bottleneck_cycle_min: '0.6', bottleneck_people: 1, per_hour: '100', per_shift: '100', theoretical_per_hour: '118.81', balance_efficiency_pct: '84.17', forecast_per_hour: '80', forecast_per_shift: '80', per_operator_per_hour: '50', per_operator_per_shift: '50', demand_per_hour: '60', demand_per_shift: '60', covers_pct: '133.33', short: false, gap_per_hour: '0', gap_per_shift: '0' },
+    reason: null,
+    inputs: { available_min: '60', hours: '1', efficiency: '0.8', demand_pieces: '60', operators: 2, labour_min: '1.01' },
+    actual: null,
+  },
 }
 
 // The operators the page staffs the two stations with after the first answer, as it sends them.
@@ -143,7 +153,7 @@ describe('the stations chart, as the place to move a step', () => {
 
 describe('the stations words', () => {
   it('words a flag and a refused move in plain words, naming the steps, in each language', () => {
-    const flag = { reason: 'station_past_target' as const, station: 1, operator_min: '1.01', over_by_min: '0.21' }
+    const flag = { reason: 'station_past_target' as const, station: 1, cycle_min: '1.01', over_by_min: '0.21' }
     expect(flagText(flag, balance, t('en'), 'en')).toBe('Station 1 is at 1.01 min, past the target cycle line at 0.80 min by 0.21 min.')
     expect(flagText(flag, balance, t('es'), 'es')).toBe('La estación 1 está en 1,01 min, pasa la línea del ciclo objetivo de 0,80 min por 0,21 min.')
     const problem = { reason: 'follower_earlier' as const, op_id: 'S10', station: 2, other: 'S25', other_station: 1, to: 2 }

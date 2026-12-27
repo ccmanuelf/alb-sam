@@ -15,14 +15,25 @@ stacked chart with takt and the target line and a list of stations with their st
 hand to another station or a new one, on the chart itself or with a form for the keyboard: a move that would put a step
 before one it must follow is refused, naming both steps, and one that takes a station past the target line is made and
 flagged. Steps whose time basis is per bundle are left out for now, with a note, and balances are not saved. Each
-station has an operator with a performance rate, 100% unless changed, and may have a grade on a step from an editable
-list that starts at A 100%, B 60% and C 40% of the hourly target; a station's time for its operator, (allowed minutes)
-÷ (grade, or else rate), is what the chart and the target-line flag use. A station's people are the largest crew size
-among its steps. For each machine type, machines needed = (machine time per piece × demand) ÷ (available
+station has one operator, or more working in parallel, each doing the whole station's work on different pieces; each
+has a performance rate, 100% unless changed, and may have a grade on a step from an editable list that starts at A 100%,
+B 60% and C 40% of the hourly target. A station's time for an operator is (allowed minutes) ÷ (grade, or else rate);
+its cycle, 60 ÷ (the sum over its operators of 60 ÷ that operator's time), is what the chart and the target-line flag
+use. A crew is the people who do a step together, so it does not shorten the step; a station's people are its
+operators × the largest crew among its steps. For each machine type, machines needed = (machine time per piece × demand) ÷ (available
 time × planned efficiency), Prasanta Sarkar's formula (Online Clothing Study), with unattended run time added toward
 the machine and not the operator (SPEC S6, not Sarkar's). Whole machines are the exact machines needed rounded up, and
-a figure is shown exactly, or rounded half up to 2 decimals when its division does not end; these two and the crew rule
-are the app's rules, decided with the owner on 2026-12-27. Capacity comes next.
+a figure is shown exactly, or rounded half up to 2 decimals when its division does not end; these two and the crew and
+parallel-operator rules are the app's rules, decided with the owner on 2026-12-27. Under the balance, capacity is given
+in pieces from the slowest station, never the average: a station makes the sum over its operators of 60 ÷ (that
+operator's time) pieces an hour, and per shift over the scenario's available time; the bottleneck station is named.
+Beside it are the theoretical output (60 × operators ÷ labour content per piece, the allowed minutes × crew summed over
+the steps), the balance efficiency (output ÷ theoretical), the forecast (output × planned efficiency, never theoretical × efficiency), pieces per operator, and,
+when the forecast falls below the demand, a flag with the gap per hour and per shift. An optional actual result
+(pieces made, minutes worked by all operators together, off-standard minutes) gives earned minutes (pieces × labour
+content per piece) and the on-standard, global and scenario efficiencies; minutes worked of 0 or less, or off-standard
+minutes not below them, are refused by name. Percentages show at most 2 decimals, rounded half up, as planned
+efficiency does.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
@@ -106,14 +117,26 @@ gráfica apilada con el takt y la línea objetivo y una lista de estaciones con 
 a mano a otra estación o a una nueva, en la gráfica misma o con un formulario para el teclado: un movimiento que pondría
 un paso antes de uno que debe ir primero se rechaza, nombrando ambos pasos, y uno que lleva una estación más allá de la
 línea objetivo se hace y se señala. Los pasos cuya base de tiempo es por bulto quedan fuera por ahora, con una nota, y
-los balanceos no se guardan. Cada estación tiene un operario con un ritmo de desempeño, 100% salvo que se cambie, y
-puede tener un grado en un paso, de una lista editable que empieza en A 100%, B 60% y C 40% de la meta por hora; el
-tiempo de la estación para su operario, (minutos permitidos) ÷ (grado, o si no ritmo), es el que usan la gráfica y el
-señalamiento de la línea objetivo. Las personas de una estación son la cuadrilla más grande entre sus pasos. Para cada tipo de máquina, máquinas necesarias = (tiempo de máquina por pieza × demanda) ÷ (tiempo disponible ×
+los balanceos no se guardan. Cada estación tiene un operario, o más trabajando en paralelo, cada uno con todo el
+trabajo de la estación en piezas distintas; cada uno tiene un ritmo de desempeño, 100% salvo que se cambie, y puede
+tener un grado en un paso, de una lista editable que empieza en A 100%, B 60% y C 40% de la meta por hora. El tiempo de
+la estación para un operario es (minutos permitidos) ÷ (grado, o si no ritmo); su ciclo, 60 ÷ (la suma sobre sus
+operarios de 60 ÷ el tiempo de ese operario), es el que usan la gráfica y el señalamiento de la línea objetivo. Una
+cuadrilla es la gente que hace un paso junta, así que no acorta el paso; las personas de una estación son sus operarios
+× la cuadrilla más grande entre sus pasos. Para cada tipo de máquina, máquinas necesarias = (tiempo de máquina por pieza × demanda) ÷ (tiempo disponible ×
 eficiencia planeada), la fórmula de Prasanta Sarkar (Online Clothing Study), con el tiempo de marcha sin atención
 sumado a la máquina y no al operario (SPEC S6, no de Sarkar). Las máquinas enteras son las máquinas necesarias exactas
 redondeadas hacia arriba, y una cifra se muestra exacta, o redondeada a 2 decimales, la mitad hacia arriba, cuando su
-división no termina; estas dos y la regla de cuadrillas son reglas de la aplicación, decididas con el propietario el
-2026-12-27. La capacidad
-llega después. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+división no termina; estas dos y las reglas de cuadrillas y de operarios en paralelo son reglas de la aplicación,
+decididas con el propietario el 2026-12-27. Bajo el balanceo, la capacidad se da en piezas desde la estación más lenta,
+nunca desde el promedio: una estación hace la suma sobre sus operarios de 60 ÷ (el tiempo de ese operario) piezas por
+hora, y por turno sobre el tiempo disponible del escenario; se nombra la estación cuello de botella. Junto a ella están
+la producción teórica (60 × operarios ÷ contenido de trabajo por pieza, los minutos permitidos × cuadrilla sumados sobre
+los pasos), la eficiencia de balanceo (producción ÷ teórica), el
+pronóstico (producción × eficiencia planeada, nunca teórica × eficiencia), las piezas por operario y, cuando el
+pronóstico queda por debajo de la demanda, un señalamiento con el faltante por hora y por turno. Un resultado real
+opcional (piezas hechas, minutos trabajados por todos los operarios juntos, minutos fuera de estándar) da los minutos
+ganados (piezas × contenido de trabajo por pieza) y las eficiencias en estándar, global y sobre el escenario; unos minutos
+trabajados de 0 o menos, o unos minutos fuera de estándar que no son menos que ellos, se rechazan nombrándolos. Los
+porcentajes se muestran con a lo más 2 decimales, la mitad hacia arriba, como la eficiencia planeada. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

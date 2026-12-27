@@ -69,6 +69,17 @@ export function staffed(rows: OperatorRow[], sent: OperatorRow[], answered: Oper
   return next
 }
 
+/**
+ * The rows with one more operator at 100%, at `station` (null for none), named by `nameFor` with the first number from
+ * one past the list's length that no operator's name uses. A station may have several operators, working in parallel.
+ */
+export function withOperator(rows: OperatorRow[], station: number | null, nameFor: (n: number) => string): OperatorRow[] {
+  let n = rows.length + 1
+  while (rows.some(row => row.name.trim() === nameFor(n)))
+    n += 1
+  return [...rows, { name: nameFor(n), rate: 100, station, grades: {} }]
+}
+
 /** The rows without the grades the backend dropped (each matched by the operator's name, its step and its grade). */
 export function withoutDropped(rows: OperatorRow[], dropped: DroppedGrade[]): OperatorRow[] {
   return rows.map((row) => {
@@ -119,18 +130,16 @@ export function skillProblemText(problem: SkillProblem, t: Translate): string {
     who,
     step: problem.op_id ?? '',
     grade: problem.grade ?? '',
-    station: problem.station ?? '',
-    other: problem.other ?? '',
   })
 }
 
 /** A quantity whose number is shown as the backend's figure: every digit, or rounded half up to 2 decimals. */
-function figure(label: string, text: string): Quantity {
+export function figure(label: string, text: string): Quantity {
   return { ...quantity(label, Number(text)), text }
 }
 
 /** A formula whose result is the backend's figure. */
-function backed(name: string, term: Parameters<typeof formula>[1], text: string, unit: string | undefined, words: FormulaWords): Formula {
+export function backed(name: string, term: Parameters<typeof formula>[1], text: string, unit: string | undefined, words: FormulaWords): Formula {
   const built = formula(name, term, undefined, unit, words)
   return { ...built, result: figure(name, text), values: [...built.values.slice(0, -1), { type: 'number', text }] }
 }
@@ -142,33 +151,59 @@ export interface StaffingStep {
 }
 
 /**
- * The math view for skill, crews and machines: for each station, each step's time for its operator, the station's
- * time and its people; for each machine type, its time per piece, the machines needed and the whole machines. Every
+ * The math view for skill, crews and machines: for each station, each step's time for each of its operators, the
+ * station's time for each, its output and cycle when it has parallel operators, and its people; for each machine type, its time per piece, the machines needed and the whole machines. Every
  * group is bracketed and each long formula is split into named steps; each result is the backend's figure.
  */
 export function staffingMath(balance: Balance, t: Translate, words: FormulaWords): StaffingStep[] {
   const min = t('takt.unit')
   const steps = new Map(balance.steps.map(step => [step.op_id, step]))
+  const sixty = quantity(t('capacity.math.sixty'), 60)
+  const output = new Map(balance.capacity.stations.map(station => [station.number, station.per_hour]))
   const stations = balance.stations.map((station) => {
-    const perStep = station.steps_operator.map((line) => {
-      const pct = line.grade ? t('staffing.math.gradePct', { grade: line.grade }) : t('staffing.math.ratePct')
-      return backed(
-        t('staffing.math.stepTime', { step: line.op_id }),
-        divide(figure(t('staffing.math.allowed', { step: line.op_id }), steps.get(line.op_id)!.allowed_min), divide(figure(pct, line.pct), quantity(t('takt.math.hundred'), 100))),
-        line.operator_min,
-        min,
-        words,
-      )
+    const several = station.operators.length > 1
+    // Each operator's step times and station time; with parallel operators each label names its operator.
+    const times = station.operators.flatMap((operator) => {
+      const name = operator.name ?? t('staffing.math.unnamed')
+      const perStep = operator.steps_operator.map((line) => {
+        const pct = line.grade ? t('staffing.math.gradePct', { grade: line.grade }) : t('staffing.math.ratePct')
+        return backed(
+          several ? t('staffing.math.stepTimeFor', { step: line.op_id, name }) : t('staffing.math.stepTime', { step: line.op_id }),
+          divide(figure(t('staffing.math.allowed', { step: line.op_id }), steps.get(line.op_id)!.allowed_min), divide(figure(pct, line.pct), quantity(t('takt.math.hundred'), 100))),
+          line.operator_min,
+          min,
+          words,
+        )
+      })
+      const label = several ? t('staffing.math.stationTimeFor', { n: station.number, name }) : t('staffing.math.stationTime', { n: station.number })
+      const total = perStep.length > 1 ? backed(label, add(...perStep.map(f => f.result)), operator.operator_min, min, words) : null
+      return { formulas: [...perStep, ...(total ? [total] : [])], result: total ? total.result : figure(label, operator.operator_min) }
     })
-    const total = perStep.length > 1
-      ? backed(t('staffing.math.stationTime', { n: station.number }), add(...perStep.map(f => f.result)), station.operator_min, min, words)
-      : null
+    // Parallel operators: the station's output is the sum of each one's, and its cycle 60 ÷ that output.
+    const perHour = output.get(station.number)
+    const cycle = several && perHour
+      ? (() => {
+          const made = backed(t('capacity.math.stationOutput', { n: station.number }), add(...times.map(time => divide(sixty, time.result))), perHour, undefined, words)
+          return [made, backed(t('staffing.math.cycle', { n: station.number }), divide(sixty, made.result), station.cycle_min, min, words)]
+        })()
+      : []
     const crews = station.op_ids.map(id => quantity(t('staffing.math.crew', { step: id }), steps.get(id)!.crew_size))
-    const people = backed(t('staffing.math.people', { n: station.number }), crews.length > 1 ? larger(...crews) : { kind: 'quantity', quantity: crews[0]! }, String(station.people), undefined, words)
+    const crew = crews.length > 1 ? larger(...crews) : { kind: 'quantity' as const, quantity: crews[0]! }
+    // With parallel operators, the largest crew is a named step of its own, then multiplied by the operators.
+    const largest = several
+      ? backed(t('staffing.math.largestCrew', { n: station.number }), crew, String(Math.max(...station.op_ids.map(id => steps.get(id)!.crew_size))), undefined, words)
+      : null
+    const people = backed(
+      t('staffing.math.people', { n: station.number }),
+      largest ? multiply(quantity(t('staffing.math.operators', { n: station.number }), station.operators.length), largest.result) : crew,
+      String(station.people),
+      undefined,
+      words,
+    )
     return {
       title: t('balance.station', { n: station.number }),
-      result: t('staffing.math.stationResult', { value: station.operator_min, people: station.people }),
-      formulas: [...perStep, ...(total ? [total] : []), people],
+      result: t('staffing.math.stationResult', { value: station.cycle_min, people: station.people }),
+      formulas: [...times.flatMap(time => time.formulas), ...cycle, ...(largest ? [largest] : []), people],
     }
   })
   const inputs = balance.machine_inputs

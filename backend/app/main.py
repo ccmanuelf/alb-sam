@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.balance import BadRequest, MoveRefused, propose, restation
+from app.capacity import ActualRefused
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.staffing import SkillRefused
 from app.storage import Conflict, NotFound, Storage
@@ -91,7 +92,8 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
     @app.post("/api/balance")
     async def balance(request: Request) -> dict[str, Any]:
         # Stations proposed for a loaded sequence against its scenario's target cycle, with the page's operators and
-        # grades when it sends them, their people and the line's machines. Nothing is kept.
+        # grades when it sends them, their people, the line's machines and its capacity, with the actual result's
+        # efficiencies when it sends one. Nothing is kept.
         return propose(await balance_body(request), stored)
 
     @app.post("/api/balance/stations")
@@ -110,6 +112,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
     @app.exception_handler(SkillRefused)
     def skill_refused(_request: Any, exc: SkillRefused) -> JSONResponse:
         return JSONResponse(status_code=422, content={"skill_refused": exc.problems})
+
+    @app.exception_handler(ActualRefused)
+    def actual_refused(_request: Any, exc: ActualRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"actual_refused": exc.problems})
 
     @app.exception_handler(Refused)
     def scenario_refused(_request: Any, exc: Refused) -> JSONResponse:

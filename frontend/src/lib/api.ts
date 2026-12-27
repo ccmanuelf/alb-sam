@@ -81,7 +81,7 @@ export interface BalanceStep {
   machine_run_min: string
 }
 
-/** One step of a station, timed for the station's operator (backend/app/staffing.py). */
+/** One step of a station, timed for one of its operators (backend/app/staffing.py). */
 export interface OperatorStep {
   op_id: string
   /** The operator's grade on this step, or null when the step is worked at the operator's rate. */
@@ -96,21 +96,39 @@ export interface OperatorStep {
   operator_min_value: number
 }
 
+/** One of a station's operators, each doing the whole station's work on different pieces (parallel operators). */
+export interface StationOperator {
+  /** The operator's name, or null for a station the page names no operator for: then it is worked at 100%. */
+  name: string | null
+  rate_pct: string
+  /** The station's time for this operator. */
+  operator_min: string
+  operator_min_value: number
+  steps_operator: OperatorStep[]
+}
+
+/** One step's part of its station's cycle, as the stacked chart draws it. */
+export interface CycleStep {
+  op_id: string
+  cycle_min: string
+  /** The same minutes as an exact-enough number, for drawing. */
+  cycle_min_value: number
+}
+
 export interface BalanceStation {
   number: number
   op_ids: string[]
   allowed_min: string
-  /** Past the target line on the time for its operator. */
+  /** Past the target line on its cycle. */
   over_target: boolean
   over_by_min: string
-  /** The operator who works it, or null: then it is worked at 100%. */
-  operator: string | null
-  rate_pct: string
-  operator_min: string
-  /** The same minutes as an exact-enough number, for drawing. */
-  operator_min_value: number
-  steps_operator: OperatorStep[]
-  /** The largest crew among its steps. */
+  /** Its operators, in the page's list order; one unnamed at 100% when the page names none. */
+  operators: StationOperator[]
+  /** 60 ÷ its output per hour, the sum over its operators of 60 ÷ that operator's time. */
+  cycle_min: string
+  cycle_min_value: number
+  steps_cycle: CycleStep[]
+  /** Its operators × the largest crew among its steps. */
   people: number
   machine_tools: string[]
 }
@@ -132,7 +150,7 @@ export interface Grade {
   pct: number | null
 }
 
-/** An operator as the page keeps and sends it; station null when it works no station. */
+/** An operator as the page keeps and sends it; station null when it works no station. Several may share one. */
 export interface Operator {
   name: string
   rate_pct: number | null
@@ -150,17 +168,93 @@ export interface SkillProblem {
   field: 'operator' | 'grade'
   index: number
   name: string | null
-  input: 'name' | 'rate_pct' | 'pct' | 'grade' | 'station'
-  reason: 'blank' | 'not_text' | 'too_long' | 'repeated' | 'not_a_number' | 'not_positive' | 'over_200' | 'taken' | 'grade_not_in_list' | 'not_a_step'
+  input: 'name' | 'rate_pct' | 'pct' | 'grade'
+  reason: 'blank' | 'not_text' | 'too_long' | 'repeated' | 'not_a_number' | 'not_positive' | 'over_200' | 'grade_not_in_list' | 'not_a_step'
   op_id?: string
   grade?: string | null
-  station?: number
-  other?: string
 }
 
 export type BalanceFlag =
   | { reason: 'step_longer_than_target', op_id: string, station: number, allowed_min: string }
-  | { reason: 'station_past_target', station: number, operator_min: string, over_by_min: string }
+  | { reason: 'station_past_target', station: number, cycle_min: string, over_by_min: string }
+
+/**
+ * One station's output (backend/app/capacity.py): the sum over its operators of 60 ÷ that operator's time. Null
+ * figures: no time, no limit.
+ */
+export interface StationCapacity {
+  number: number
+  operators: { name: string | null, operator_min: string }[]
+  people: number
+  cycle_min: string
+  per_hour: string | null
+  forecast_per_hour: string | null
+  forecast_per_shift: string | null
+}
+
+/** The line's output from its slowest station, never the average, and the balance measures. */
+export interface LineCapacity {
+  bottleneck: number
+  bottleneck_operators: (string | null)[]
+  bottleneck_cycle_min: string
+  bottleneck_people: number
+  per_hour: string
+  per_shift: string
+  theoretical_per_hour: string
+  balance_efficiency_pct: string
+  forecast_per_hour: string
+  forecast_per_shift: string
+  per_operator_per_hour: string
+  per_operator_per_shift: string
+  demand_per_hour: string
+  demand_per_shift: string
+  covers_pct: string
+  /** The forecast per shift is below the demand. */
+  short: boolean
+  gap_per_hour: string
+  gap_per_shift: string
+}
+
+/** An actual result's efficiencies, from what the page sent. */
+export interface ActualEfficiency {
+  pieces_made: string
+  minutes_worked: string
+  off_standard_items: string[]
+  off_standard_min: string
+  earned_min: string
+  on_standard_min: string
+  on_standard_pct: string
+  global_pct: string
+  /** Over the scenario's available time with the line's people; null when the line has none. */
+  scenario_pct: string | null
+}
+
+export interface Capacity {
+  stations: StationCapacity[]
+  /** Null when no station has time to work, so no output rule applies. */
+  line: LineCapacity | null
+  reason: 'no_station_time' | null
+  inputs: { available_min: string, hours: string, efficiency: string, demand_pieces: string, operators: number, labour_min: string }
+  actual: ActualEfficiency | null
+}
+
+/** An actual result as the page sends it: a blank goes as null, refused as blank, never read as 0. */
+export interface Actual {
+  pieces_made: number | null
+  minutes_worked: number | null
+  off_standard_min: (number | null)[]
+}
+
+/** What the backend refused in an actual result, named, worded by the page. */
+export interface ActualProblem {
+  input: 'pieces_made' | 'minutes_worked' | 'off_standard_min'
+  /** The off-standard item, from 1; null for the input as a whole. */
+  index: number | null
+  reason: 'blank' | 'not_a_number' | 'negative' | 'not_positive' | 'too_large' | 'not_below_worked'
+  total?: string
+  worked?: string
+  limit?: number
+}
 
 /** Stations by ranked positional weight (backend/app/balance.py), worked out by the backend, in minutes. */
 export interface Balance {
@@ -180,6 +274,8 @@ export interface Balance {
   operators: Operator[]
   /** Each grade dropped because its step is no longer in its operator's station. */
   grades_dropped: DroppedGrade[]
+  /** Output in pieces from the slowest station, the balance measures and the actual result (backend/app/capacity.py). */
+  capacity: Capacity
 }
 
 /** A grade the backend dropped: its step is no longer in the station of the operator who had it. */
@@ -200,7 +296,7 @@ export interface MoveProblem {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = []) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = []) {
     super(messages.join('; '))
   }
 }
@@ -217,7 +313,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
         : Array.isArray(body?.detail)
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
-    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [], Array.isArray(body?.move_refused) ? body.move_refused : [], Array.isArray(body?.skill_refused) ? body.skill_refused : [])
+    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [], Array.isArray(body?.move_refused) ? body.move_refused : [], Array.isArray(body?.skill_refused) ? body.skill_refused : [], Array.isArray(body?.actual_refused) ? body.actual_refused : [])
   }
   return body as T
 }
@@ -241,17 +337,18 @@ export const api = {
   }),
   // Stations proposed for a loaded sequence against its scenario, with the page's operators and grades when given.
   // Worked out and answered, never kept. A refused rate, grade or name comes back as ApiError, in `skillRefused`.
-  balance: (sequence: SequenceRef, scenario: TaktInputs, skill?: Skill) => call<Balance>('/api/balance', {
+  // An actual result, when given, comes back with its efficiencies; a refused one as ApiError, in `actualRefused`.
+  balance: (sequence: SequenceRef, scenario: TaktInputs, skill?: Skill, actual?: Actual) => call<Balance>('/api/balance', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sequence, scenario, ...(skill ? { skill } : {}) }),
+    body: JSON.stringify({ sequence, scenario, ...(skill ? { skill } : {}), ...(actual ? { actual } : {}) }),
   }),
   // The page's stations worked out again, after one hand move when `move` is given (`to` one past the last station
   // makes a new one). A refused move comes back as ApiError, its problems in `moveRefused`.
-  restation: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], move?: { op_id: string, to: number }, skill?: Skill) =>
+  restation: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], move?: { op_id: string, to: number }, skill?: Skill, actual?: Actual) =>
     call<Balance>('/api/balance/stations', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sequence, scenario, stations, ...(move ? { move } : {}), ...(skill ? { skill } : {}) }),
+      body: JSON.stringify({ sequence, scenario, stations, ...(move ? { move } : {}), ...(skill ? { skill } : {}), ...(actual ? { actual } : {}) }),
     }),
 }

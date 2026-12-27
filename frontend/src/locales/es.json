@@ -184,15 +184,15 @@
       "newStation": "Estación nueva",
       "howToMove": "Para mover un paso en la gráfica, haga clic en su segmento y luego en la barra de otra estación o en Estación nueva.",
       "selected": "{step} seleccionado, en la estación {n}: haga clic en la barra de otra estación, o en Estación nueva, para moverlo ahí. Escape, u otro clic sobre él, quita la selección.",
-      "axis": "Minutos por pieza para el operario",
-      "aria": "Gráfica apilada: {count} estaciones, cada barra con los minutos de sus pasos para el operario de la estación, con el takt en {takt} min y la línea del ciclo objetivo en {target} min.",
-      "keyBars": "Cada barra es una estación, con sus pasos apilados en sus minutos para su operario; una barra roja pasa la línea objetivo",
+      "axis": "Ciclo de la estación, minutos por pieza",
+      "aria": "Gráfica apilada: {count} estaciones, cada barra el ciclo de una estación con sus pasos apilados, con el takt en {takt} min y la línea del ciclo objetivo en {target} min.",
+      "keyBars": "Cada barra es el ciclo de una estación, con sus pasos apilados en su parte de él (con un operario, sus minutos para ese operario); una barra roja pasa la línea objetivo",
       "keyTarget": "Línea continua: ciclo objetivo, {value} min"
     }
   },
   "staffing": {
     "heading": "Operarios, cuadrillas y máquinas",
-    "help": "Un operario trabaja cada estación, a un ritmo de desempeño, 100% salvo que usted lo cambie, o a un grado en un paso donde usted elija uno. La gráfica y el señalamiento de la línea objetivo usan el tiempo de cada estación para su operario. Aquí no se guarda nada.",
+    "help": "Cada estación tiene un operario, o más trabajando en paralelo, cada uno con todo el trabajo de la estación en piezas distintas: agregue uno con el botón bajo los pasos de la estación. Cada uno trabaja a un ritmo de desempeño, 100% salvo que usted lo cambie, o a un grado en un paso donde usted elija uno. La gráfica y el señalamiento de la línea objetivo usan el ciclo de cada estación, 60 ÷ su producción por hora, que con un operario es el tiempo de ese operario. Aquí no se guarda nada.",
     "operatorsHeading": "Operarios",
     "operatorName": "Operario",
     "rate": "Ritmo, %",
@@ -201,6 +201,7 @@
     "remove": "Quitar",
     "removeNamed": "Quitar a {name}",
     "addOperator": "Agregar un operario",
+    "addToStation": "Agregar un operario a la estación {n}",
     "defaultName": "Operario {n}",
     "operatorN": "Fila de operario {n}",
     "gradeN": "Fila de grado {n}",
@@ -210,11 +211,14 @@
     "gradePct": "Porcentaje de la meta, %",
     "addGrade": "Agregar un grado",
     "gradeCol": "Grado",
+    "gradeColFor": "Grado, {name}",
     "atRate": "Al ritmo",
     "operatorCol": "Min para el operario",
+    "operatorColFor": "Min para {name}",
     "gradeFor": "Grado de {name} en {step}",
     "stationOperator": "{name} al {rate}%: {value} min",
     "noOperator": "Sin operario nombrado, al 100%: {value} min",
+    "cycle": "Ciclo con {count} operarios: {value} min",
     "people": "Personas: {n}",
     "machinesAt": "Máquinas: {tools}",
     "peopleTotal": "Personas en la línea: {n}",
@@ -242,9 +246,6 @@
           "not_positive": "{who}: el ritmo debe ser mayor que 0%.",
           "over_200": "{who}: el ritmo no puede pasar de 200%."
         },
-        "station": {
-          "taken": "{who}: la estación {station} ya tiene a {other}."
-        },
         "grade": {
           "grade_not_in_list": "{who}: el grado {grade} en {step} no está en la lista de grados.",
           "not_a_step": "{who}: {step} no es un paso de las estaciones."
@@ -268,24 +269,115 @@
     "math": {
       "heading": "El cálculo detrás de operarios, cuadrillas y máquinas",
       "stepTime": "Tiempo de {step} para su operario, min",
+      "stepTimeFor": "Tiempo de {step} para {name}, min",
       "allowed": "Minutos permitidos de {step}",
       "ratePct": "Ritmo, %",
       "gradePct": "Grado {grade}, %",
       "stationTime": "Tiempo de la estación {n} para su operario, min",
+      "stationTimeFor": "Tiempo de la estación {n} para {name}, min",
+      "unnamed": "el operario sin nombre",
       "crew": "Cuadrilla de {step}",
+      "operators": "Operarios de la estación {n}",
+      "largestCrew": "Cuadrilla más grande de la estación {n}",
       "people": "Personas de la estación {n}",
-      "stationResult": "{value} min, {people} personas",
+      "cycle": "Ciclo de la estación {n}, min",
+      "stationResult": "ciclo {value} min, {people} personas",
       "piece": "Tiempo de máquina por pieza, {tool}, min",
       "allowedOf": "Minutos permitidos de sus pasos",
       "runOf": "Minutos de marcha de sus pasos",
       "needed": "Máquinas necesarias, {tool}",
       "whole": "Máquinas enteras, {tool}",
       "machineResult": "{value} necesarias, {whole} enteras",
-      "rules": "Las personas de una estación son la cuadrilla más grande entre sus pasos, y las de la línea la suma de sus estaciones; el ritmo y los grados son del operario nombrado. El tiempo de marcha cuenta para el tiempo de máquina, no para el del operario."
+      "rules": "Una cuadrilla hace su paso junta, así que no lo acorta. Las personas de una estación son sus operarios × la cuadrilla más grande entre sus pasos, y las de la línea la suma de sus estaciones. Los operarios en paralelo hacen cada uno todo el trabajo de la estación en piezas distintas, cada uno con su propio ritmo y sus grados. El tiempo de marcha cuenta para el tiempo de máquina, no para el del operario."
     },
     "droppedGrade": "Se quitó el grado {grade} de {name} en {step}: el paso ya no está en la estación de {name}.",
     "clearedGrade": "El grado {grade} se renombró o se quitó, así que se quitaron las marcas que lo usaban: {marks}.",
     "mark": "{name} en {step}"
+  },
+  "capacity": {
+    "heading": "Capacidad y medidas del balanceo",
+    "help": "La producción en piezas sale de la estación más lenta, nunca del promedio. La producción por hora de una estación es la suma, sobre sus operarios, de 60 ÷ el tiempo de ese operario: los operarios en paralelo hacen cada uno piezas enteras, y una cuadrilla hace su paso junta. Las horas son detalle de trabajo. Aquí no se guarda nada.",
+    "none": "Ninguna estación tiene tiempo de trabajo (cada paso tiene 0 minutos permitidos), así que no aplica ninguna regla de producción.",
+    "noLimit": "sin límite",
+    "shortHeading": "Por debajo de la demanda",
+    "meetsHeading": "Cumple la demanda",
+    "short": "El pronóstico de la línea es de {forecast} piezas por turno ({forecastHour} por hora) frente a una demanda de {demand} ({demandHour} por hora): faltan {gap} piezas por turno, {gapHour} por hora. Cubre el {covers}% de la demanda.",
+    "meets": "El pronóstico de la línea es de {forecast} piezas por turno ({forecastHour} por hora) frente a una demanda de {demand} ({demandHour} por hora). Cubre el {covers}% de la demanda.",
+    "bottleneck": "Cuello de botella",
+    "bottleneckValue": "Estación {n} ({name}; personas: {people}): ciclo {value} min",
+    "noOperator": "sin operario nombrado, al 100%",
+    "output": "Producción de la estación más lenta",
+    "pair": "{hour} piezas por hora; {shift} por turno de {available} min",
+    "forecast": "Pronóstico al {pct}% de eficiencia planeada",
+    "theoretical": "Producción teórica, cada operario ocupado todo el tiempo",
+    "perHour": "{value} piezas por hora",
+    "balanceEfficiency": "Eficiencia de balanceo",
+    "perOperator": "Piezas por operario ({n} operarios)",
+    "stationCol": "Estación",
+    "peopleCol": "Personas",
+    "cycleCol": "Ciclo, min",
+    "hourCol": "Piezas por hora",
+    "forecastHourCol": "Pronóstico por hora",
+    "forecastShiftCol": "Pronóstico por turno",
+    "actual": {
+      "heading": "Eficiencia de la línea con un resultado real",
+      "help": "Opcional. Escriba lo que hizo la línea: las piezas hechas, los minutos trabajados por todos sus operarios juntos (23 operarios durante 600 min son 13800 min) y cada lapso fuera de estándar en minutos, que se suman.",
+      "field": {
+        "pieces_made": "Piezas hechas",
+        "minutes_worked": "Minutos trabajados, todos los operarios juntos",
+        "off_standard_min": "Minutos fuera de estándar"
+      },
+      "item": "Lapso fuera de estándar {n}, min",
+      "removeItem": "Quitar el lapso fuera de estándar {n}",
+      "addItem": "Agregar minutos fuera de estándar",
+      "refused": "Este resultado real no se usó; las cifras de aquí son del último que sí se usó:",
+      "problem": {
+        "blank": "{input}: escriba un número. Un campo vacío no se toma como 0.",
+        "not_a_number": "{input}: no es un número.",
+        "negative": "{input}: no puede ser menor que 0.",
+        "not_positive": "{input}: debe ser mayor que 0.",
+        "too_large": "{input}: es demasiado grande; manténgalo por debajo de {limit}.",
+        "not_below_worked": "Los minutos fuera de estándar suman {total}, que no es menos que los {worked} minutos trabajados, así que no quedarían minutos en estándar."
+      }
+    },
+    "math": {
+      "heading": "El cálculo detrás de la capacidad",
+      "sixty": "60",
+      "operators": "Operarios",
+      "labour": "Contenido de trabajo por pieza, min",
+      "stationOutput": "Producción por hora, estación {n}",
+      "stationsStep": "La producción de cada estación",
+      "stationsResult": "{count} estaciones con tiempo de trabajo",
+      "perHour": "Producción de la línea por hora",
+      "perShift": "Producción de la línea por turno",
+      "lineStep": "Producción de la estación más lenta",
+      "lineResult": "Estación {n}: {hour} por hora, {shift} por turno",
+      "theoretical": "Producción teórica por hora",
+      "balance": "Eficiencia de balanceo, %",
+      "balanceStep": "Producción teórica y eficiencia de balanceo",
+      "forecastHour": "Pronóstico por hora",
+      "forecastShift": "Pronóstico por turno",
+      "forecastStep": "Pronóstico a la eficiencia planeada",
+      "pair": "{hour} por hora, {shift} por turno",
+      "perOperatorHour": "Piezas por operario por hora",
+      "perOperatorShift": "Piezas por operario por turno",
+      "perOperatorStep": "Piezas por operario",
+      "demandHour": "Demanda por hora",
+      "covers": "Cubre, % de la demanda",
+      "gapHour": "Faltante por hora",
+      "gapShift": "Faltante por turno",
+      "demandStep": "Frente a la demanda",
+      "shortResult": "falta: cubre el {covers}%",
+      "meetsResult": "la cumple: cubre el {covers}%",
+      "earned": "Minutos ganados",
+      "onMinutes": "Minutos en estándar",
+      "onStandard": "Eficiencia en estándar, %",
+      "global": "Eficiencia global, %",
+      "scenario": "Eficiencia sobre el tiempo disponible del escenario, %",
+      "hours": "Horas disponibles",
+      "actualResult": "{on}% en estándar, {global}% global",
+      "rules": "La producción sale de la estación más lenta, nunca del promedio; la producción de una estación es la suma sobre sus operarios en paralelo de 60 ÷ el tiempo de cada uno. El contenido de trabajo es minutos permitidos × cuadrilla, sumado sobre los pasos. El pronóstico aplica la eficiencia planeada a esa producción, nunca a la producción teórica. Cada cifra se calcula con valores exactos y se muestra completa, o redondeada a 2 decimales, la mitad hacia arriba, cuando su división no termina, así que una cadena rehecha a mano con cifras redondeadas puede diferir en su último decimal."
+    }
   },
   "guide": {
     "open": "Guía",
@@ -385,15 +477,16 @@
       "skill": {
         "title": "Habilidad, cuadrillas y máquinas",
         "body": {
-          "skill": "Un operario trabaja cada estación a un ritmo, 100% salvo que se cambie, o a un grado por paso, de una lista editable (A 100%, B 60%, C 40% de la meta por hora). La gráfica y el señalamiento de la línea objetivo usan el tiempo de cada estación para su operario; las estaciones se proponen con minutos permitidos. Un operario se mueve con su estación. Un grado en un paso que sale de esa estación se quita; renombrar o borrar un grado quita sus marcas; la página lo avisa.",
-          "crews": "Una cuadrilla es de 1 persona cuando el archivo no la da. Las personas de una estación son su cuadrilla más grande; las de la línea, la suma.",
-          "machines": "El tiempo de marcha ocupa la máquina, no al operario. Las máquinas enteras son las máquinas necesarias exactas, redondeadas hacia arriba. Una cifra cuya división no termina se muestra redondeada a 2 decimales, la mitad hacia arriba.",
-          "refused": "Se rechaza, nombrándolo: un ritmo o grado de 0% o menos, o de más de 200%; un campo vacío; un grado que no está en la lista; un nombre repetido; una estación con dos operarios. No se guarda nada."
+          "skill": "Cada estación tiene un operario o más en paralelo, cada uno haciendo piezas enteras, a un ritmo (100% salvo que se cambie) o a un grado por paso de una lista editable (A 100%, B 60%, C 40%). La gráfica y el señalamiento usan el ciclo de cada estación, 60 ÷ producción por hora; las estaciones se proponen con minutos permitidos. Los operarios se mueven con su estación; un grado en un paso que sale de ella se quita, y renombrar o borrar un grado quita sus marcas, con un aviso.",
+          "crews": "Una cuadrilla (de 1 persona si el archivo no la da) hace un paso junta sin acortarlo. Las personas de una estación: operarios × cuadrilla más grande; las de la línea, la suma.",
+          "machines": "El tiempo de marcha ocupa la máquina, no al operario. Las máquinas enteras son la necesidad exacta redondeada hacia arriba; una división que no termina se muestra redondeada a 2 decimales, la mitad hacia arriba.",
+          "refused": "Se rechaza, nombrándolo: un ritmo o grado de 0% o menos, o de más de 200%; un campo vacío; un grado fuera de la lista; un nombre repetido. No se guarda nada."
         },
         "formulas": {
           "step": "Tiempo del paso para su operario, min = ((Minutos permitidos) ÷ ((Grado en el paso, o si no Ritmo, %) ÷ (100)))",
           "station": "Tiempo de la estación para su operario, min = (suma de (Tiempo del paso para su operario, min))",
-          "people": "Personas de la estación = mayor de ((Cuadrilla de cada paso))",
+          "cycle": "Ciclo de la estación, min = ((60) ÷ (Producción por hora de la estación))",
+          "people": "Personas de la estación = ((Operarios de la estación) × (mayor de ((Cuadrilla de cada paso))))",
           "piece": "Tiempo de máquina por pieza, min = ((Minutos permitidos de sus pasos) + (Minutos de marcha de sus pasos))",
           "needed": "Máquinas necesarias = (((Tiempo de máquina por pieza, min) × (Demanda, piezas)) ÷ ((Tiempo disponible, min) × (Eficiencia planeada, como decimal)))",
           "whole": "Máquinas enteras = redondear hacia arriba ((Máquinas necesarias))"
@@ -422,7 +515,58 @@
           "crew": {
             "given": "Una estación cuyos pasos necesitan cuadrillas de 2 y 1",
             "result": "2 personas",
-            "source": "El SPEC de esta aplicación, escenario S6: las personas salen del tamaño de cuadrilla; la cuadrilla más grande por estación es la regla de esta aplicación, decidida con el propietario el 2026-12-27"
+            "source": "El SPEC de esta aplicación, escenario S6: las personas salen del tamaño de cuadrilla; que las personas de una estación sean sus operarios × su cuadrilla más grande es la regla de esta aplicación, decidida con el propietario el 2026-12-27"
+          }
+        }
+      },
+      "capacity": {
+        "title": "Capacidad y medidas del balanceo",
+        "body": {
+          "output": "La producción sale de la estación más lenta, el cuello de botella, nunca del promedio. La producción por hora de una estación es la suma, sobre sus operarios, de 60 ÷ el tiempo de ese operario: los operarios en paralelo hacen cada uno piezas enteras; una cuadrilla hace su paso junta. Por turno es por hora × las horas disponibles del escenario.",
+          "measures": "El contenido de trabajo es Σ minutos permitidos × cuadrilla. La producción teórica cuenta a cada operario ocupado todo el tiempo; la eficiencia de balanceo es producción ÷ teórica. El pronóstico es producción × eficiencia planeada, nunca teórica × eficiencia. Un pronóstico por debajo de la demanda se señala, con el faltante por hora y por turno.",
+          "actual": "Si usted lo desea, escriba un resultado real: piezas hechas, minutos trabajados por todos los operarios juntos y minutos fuera de estándar, que se suman. Los minutos ganados son piezas × contenido de trabajo por pieza.",
+          "refused": "Se rechaza, nombrándolo: un campo vacío, minutos trabajados de 0 o menos, minutos fuera de estándar que no son menos que los trabajados. Las cifras se muestran completas, o redondeadas a 2 decimales, la mitad hacia arriba. No se guarda nada."
+        },
+        "formulas": {
+          "station": "Producción por hora de la estación = (suma de ((60) ÷ (Tiempo de la estación para cada operario, min)))",
+          "line": "Producción de la línea por hora = menor de ((Producción por hora de cada estación))",
+          "shift": "Producción de la línea por turno = ((Producción de la línea por hora) × ((Tiempo disponible, min) ÷ (60)))",
+          "labour": "Contenido de trabajo por pieza, min = (suma de ((Minutos permitidos) × (Cuadrilla)))",
+          "theoretical": "Producción teórica por hora = (((60) × (Operarios)) ÷ (Contenido de trabajo por pieza, min))",
+          "balance": "Eficiencia de balanceo, % = (((Producción de la línea por hora) ÷ (Producción teórica por hora)) × (100))",
+          "forecast": "Pronóstico por hora = ((Producción de la línea por hora) × (Eficiencia planeada, como decimal))",
+          "perOperator": "Piezas por operario por hora = ((Producción de la línea por hora) ÷ (Operarios))",
+          "gap": "Faltante por turno = ((Demanda, piezas) − (Pronóstico por turno))",
+          "earned": "Minutos ganados = ((Piezas hechas) × (Contenido de trabajo por pieza, min))",
+          "onStandard": "Eficiencia en estándar, % = (((Minutos ganados) ÷ ((Minutos trabajados) − (Minutos fuera de estándar))) × (100))",
+          "global": "Eficiencia global, % = (((Minutos ganados) ÷ (Minutos trabajados)) × (100))",
+          "scenario": "Eficiencia sobre el tiempo disponible del escenario, % = (((Minutos ganados) ÷ (((Operarios) × (Horas disponibles)) × (60))) × (100))"
+        },
+        "examples": {
+          "line": {
+            "given": "Dos estaciones de un operario cada una, de 0,3 y 0,33 min; turno 576 min, descansos 0 min, paro planeado 0 min, demanda 1588 piezas, eficiencia planeada 80%",
+            "result": "cuello de botella estación 2; producción 181,82 por hora; teórica 190,48 por hora; eficiencia de balanceo 95,45%; pronóstico 145,45 por hora, 1396,36 por turno; faltan 19,96 por hora, 191,64 por turno",
+            "source": "Calculado con las fórmulas, no es una respuesta publicada: producción = mano de obra × horas × 60 × eficiencia ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), p. 150, https://core.ac.uk/download/493002794.pdf; meta = (horas × 60 ÷ SMV) × eficiencia de línea, ILO Factory Improvement Toolset, “Line balancing: Sewing room operations”, 2019, p. 7, https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operations-pdfen.pdf; el cuello de botella es el ciclo más largo, ILO Cairo Office, Lean Manufacturing Techniques For Ready Made Garments Industry, 2017, pp. 44-45, https://www.ilo.org/sites/default/files/wcmsp5/groups/public/%40africa/%40ro-abidjan/%40sro-cairo/documents/publication/wcms_621950.pdf; eficiencia de balanceo, Σ ÷ (estaciones × estación más larga), Han and Park (2025), APEM 20(2), p. 250, notas de la tabla 2, https://www.apem-journal.org/Archives/2025/APEM20-2_239-253.pdf; todos consultados el 2026-12-10"
+          },
+          "parallel": {
+            "given": "Una estación de 0,823 min con 2 operarios",
+            "result": "producción 145,81 por hora",
+            "source": "Calculado con mano de obra × horas × 60 × eficiencia ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), p. 150, https://core.ac.uk/download/493002794.pdf, consultado el 2026-12-10, a 1 hora y 100%; que los operarios en paralelo hagan cada uno piezas enteras es una regla de esta aplicación, decidida con el propietario el 2026-12-27"
+          },
+          "crew": {
+            "given": "Una estación de 0,823 min con una cuadrilla de 2",
+            "result": "producción 72,90 por hora",
+            "source": "Regla de esta aplicación, decidida con el propietario el 2026-12-27, no es una respuesta publicada: una cuadrilla hace su paso junta, así que su estación produce 60 ÷ su tiempo"
+          },
+          "actual": {
+            "given": "Una línea de una estación de 0,821 min; 350 piezas hechas, 480 min trabajados, fuera de estándar 5 y 5 min",
+            "result": "ganados 287,35 min; eficiencia en estándar 61,14%; eficiencia global 59,86%",
+            "source": "Calculado con las fórmulas, no es una respuesta publicada: minutos ganados = producción × SMV, Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf; “Standard Minutes earned / actual Minutes attended” y, para la eficiencia en estándar, el término del glosario “operative performance”, “SM earned on standard / minutes spent on standard”, e-PG Pathshala (INFLIBNET), Apparel Production Management, Quadrant 4 glossary, https://vidyamitra.inflibnet.ac.in/data-server/eacharya-documents/56b0853a8ae36ca7bfe81449_INFIEP_79/29/LM/79-29-LM-V1-S1__references.pdf; ambos consultados el 2026-12-10"
+          },
+          "islam": {
+            "given": "Una estación de 5,5 min con 23 operarios; turno 600 min, descansos 0 min, paro planeado 0 min, demanda 1380 piezas, eficiencia planeada 85%; 1380 piezas hechas, 13800 min trabajados",
+            "result": "eficiencia sobre el tiempo disponible del escenario 55%; eficiencia global 55%",
+            "source": "Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf, consultado el 2026-12-10: 1380 × 5,5 ÷ (23 × 10 × 60) = 55%"
           }
         }
       }
