@@ -3,6 +3,15 @@
     available time = shift - breaks - planned downtime
     takt           = available time / demand              (pure: no efficiency factor)
     target cycle   = takt x planned efficiency            (the line people are sized to)
+    pitch          = takt x pack-out quantity             (only once a pack-out quantity is entered)
+
+Pitch and the pack-out quantity come from the approved build plan's levelling piece (K-26): the Lean Enterprise
+Institute's Lean Lexicon, "Pitch", https://www.lean.org/lexicon-terms/pitch/, retrieved 2026-12-10: "takt time x
+pack-out quantity = pitch", 1 minute x 20 pieces = 20 minutes. The pack-out quantity has no default: pitch is shown
+only once a pack-out quantity is entered, and blank, there is no pitch. The scenario also holds the bundle size, the pieces in a
+bundle, which the stations use to spread a step per bundle over its pieces (SPEC S5, app/balance.py): 12 by default
+(SPEC D4, the owner's, 2026-12-26) when the request does not name it, and refused as blank when it names it blank.
+Both are whole numbers above 0.
 
 Planned efficiency is "line losses beyond PFD" (SPEC D3): the personal, fatigue and machine-delay allowances are
 already inside each step's SAM, so none of them is applied here, and the efficiency is never used to divide.
@@ -25,10 +34,16 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
 # The decimals each result is shown, and so carried, with.
-DECIMALS = {"available_min": 2, "takt_min": 2, "efficiency": 4, "target_cycle_min": 2}
+DECIMALS = {"available_min": 2, "takt_min": 2, "efficiency": 4, "target_cycle_min": 2, "pitch_min": 2}
 
 # The inputs, in the order the page shows them.
 INPUTS = ("shift_min", "breaks_min", "downtime_min", "demand_pieces", "efficiency_pct")
+
+# The scenario's whole-number counts: the bundle size (SPEC S5, D4) and the pack-out quantity (pitch, K-26). A request
+# that does not name the bundle size gets the SPEC's 12; the pack-out quantity has no default, so one that leaves it
+# out or blank gets no pitch: pitch is shown only once a pack-out quantity is entered.
+COUNTS = ("bundle_pieces", "packout_pieces")
+DEFAULT_BUNDLE = 12
 
 # Inputs that may be 0 (a scenario with no breaks); the rest must be more than 0.
 MAY_BE_ZERO = ("breaks_min", "downtime_min")
@@ -66,11 +81,11 @@ def _number(value: Any) -> float | None:
     return None if math.isnan(number) else number
 
 
-def _check(body: Any) -> dict[str, float]:
+def _check(body: Any) -> dict[str, Any]:
     if not isinstance(body, dict):
         raise Refused([{"input": "scenario", "reason": "not_an_object"}])
     problems: list[dict[str, Any]] = []
-    values: dict[str, float] = {}
+    values: dict[str, Any] = {}
     for name in INPUTS:
         raw = body.get(name)
         if raw is None:
@@ -91,6 +106,23 @@ def _check(body: Any) -> dict[str, float]:
             problems.append({"input": name, "reason": "too_large", "limit": LARGEST})
         else:
             values[name] = number
+    for name in COUNTS:
+        raw = body.get(name, DEFAULT_BUNDLE) if name == "bundle_pieces" else body.get(name)
+        if raw is None:
+            if name == "bundle_pieces":
+                problems.append({"input": name, "reason": "blank"})
+            continue
+        number = _number(raw)
+        if number is None:
+            problems.append({"input": name, "reason": "not_a_number"})
+        elif number <= 0:
+            problems.append({"input": name, "reason": "not_positive"})
+        elif number >= LARGEST:
+            problems.append({"input": name, "reason": "too_large", "limit": LARGEST})
+        elif not number.is_integer():
+            problems.append({"input": name, "reason": "not_whole"})
+        else:
+            values[name] = int(number)
     if all(name in values for name in ("shift_min", "breaks_min", "downtime_min")):
         available = _round(values["shift_min"] - values["breaks_min"] - values["downtime_min"],
                            DECIMALS["available_min"])
@@ -102,7 +134,8 @@ def _check(body: Any) -> dict[str, float]:
 
 
 def takt(body: Any) -> dict[str, Any]:
-    """The scenario's available time, takt and target cycle, in minutes, with the inputs they came from."""
+    """The scenario's available time, takt, target cycle and pitch (None with no pack-out quantity), in minutes, with
+    the inputs they came from, the bundle size among them."""
     inputs = _check(body)
     available = _round(inputs["shift_min"] - inputs["breaks_min"] - inputs["downtime_min"], DECIMALS["available_min"])
     # Every input is under LARGEST, so the available time is too; a tiny demand can still make takt too large to keep
@@ -118,11 +151,18 @@ def takt(body: Any) -> dict[str, Any]:
              for name, value in (("takt_min", takt_min), ("target_cycle_min", target)) if value <= 0]
     if small:
         raise Refused(small[:1])
+    pitch = None
+    if "packout_pieces" in inputs:
+        pitch = _round(takt_min * inputs["packout_pieces"], DECIMALS["pitch_min"])
+        if pitch >= LARGEST:
+            raise Refused([{"input": "pitch_min", "reason": "too_large", "limit": LARGEST}])
+    inputs.setdefault("packout_pieces", None)
     return {
         "inputs": inputs,
         "available_min": available,
         "takt_min": takt_min,
         "efficiency": efficiency,
         "target_cycle_min": target,
+        "pitch_min": pitch,
         "decimals": DECIMALS,
     }

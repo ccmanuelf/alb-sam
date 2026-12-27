@@ -87,7 +87,9 @@
       "manual": "Manual",
       "machine_held": "Máquina",
       "bundle_handling": "Manejo de bulto"
-    }
+    },
+    "addModel": "Planear como otro modelo",
+    "addModelNamed": "Planear {name}, versión {n}, como otro modelo en este escenario"
   },
   "takt": {
     "heading": "Takt y línea objetivo",
@@ -97,7 +99,9 @@
       "breaks_min": "Descansos, min",
       "downtime_min": "Paro planeado, min",
       "demand_pieces": "Demanda, piezas",
-      "efficiency_pct": "Eficiencia planeada, %"
+      "efficiency_pct": "Eficiencia planeada, %",
+      "bundle_pieces": "Tamaño de bulto, piezas",
+      "packout_pieces": "Cantidad por empaque, piezas"
     },
     "efficiencyLabel": "Eficiencia planeada, % (pérdidas de línea más allá de PFD)",
     "efficiencyHelp": "85% salvo que usted la cambie. PFD: las tolerancias personales, por fatiga y por demoras de máquina, ya incluidas en el SAM de cada paso.",
@@ -121,8 +125,10 @@
       "efficiencyNotPositive": "{input}: debe ser mayor que 0, porque en 0 o menos la línea objetivo quedaría en 0 min o por debajo, sin una línea con la cual dimensionar al personal.",
       "too_large": "{input}: debe ser menor que {limit}, porque una cifra mayor no puede conservar sus dos decimales.",
       "tooLarge": {
-        "takt_min": "El takt sale en {limit} min o más, demasiado grande para conservar sus dos decimales, así que revise la demanda."
-      }
+        "takt_min": "El takt sale en {limit} min o más, demasiado grande para conservar sus dos decimales, así que revise la demanda.",
+        "pitch_min": "El pitch sale en {limit} min o más, demasiado grande para conservar sus dos decimales, así que revise la cantidad por empaque."
+      },
+      "not_whole": "{input}: debe ser un número entero de piezas."
     },
     "chart": {
       "takt": "Takt {value} min",
@@ -144,8 +150,13 @@
       "taktStep": "Takt",
       "efficiencyStep": "Eficiencia planeada como decimal",
       "targetStep": "Línea del ciclo objetivo",
-      "pfdNote": "La eficiencia planeada se mantiene aparte de las tolerancias personales, por fatiga y por demoras de máquina (PFD). Esas ya vienen dentro del SAM de cada paso, aplicadas una sola vez como × (1 + tolerancia), así que aquí no se aplican y ninguna pérdida se cuenta dos veces. El takt en sí no lleva eficiencia."
-    }
+      "pfdNote": "La eficiencia planeada se mantiene aparte de las tolerancias personales, por fatiga y por demoras de máquina (PFD). Esas ya vienen dentro del SAM de cada paso, aplicadas una sola vez como × (1 + tolerancia), así que aquí no se aplican y ninguna pérdida se cuenta dos veces. El takt en sí no lleva eficiencia.",
+      "pitch": "Pitch, min",
+      "pitchStep": "Pitch"
+    },
+    "bundleHelp": "Las piezas de un bulto, 12 salvo que lo cambie: un paso medido por bulto se reparte entre ellas.",
+    "packoutHelp": "Las piezas de un empaque. Sin valor inicial: el pitch se muestra cuando lo escribe.",
+    "pitch": "Pitch {value} min: el tiempo para hacer un empaque de {n} piezas, takt × cantidad por empaque."
   },
   "balance": {
     "heading": "Estaciones",
@@ -158,12 +169,13 @@
     "stationTotal": "Estación {n}: {value} min",
     "pastTarget": "Pasa la línea objetivo",
     "newStation": "Una estación nueva",
-    "allowedCol": "Min permitidos",
+    "allowedCol": "Minutos permitidos por pieza",
     "weightCol": "Peso posicional, min",
     "flagged": "Señalado:",
     "flag": {
       "station_past_target": "La estación {n} está en {value} min, pasa la línea del ciclo objetivo de {target} min por {over} min.",
-      "step_longer_than_target": "{step} toma por sí solo {value} min, más que el ciclo objetivo de {target} min, así que tiene la estación {n} para él solo."
+      "step_longer_than_target": "{step} toma por sí solo {value} min, más que el ciclo objetivo de {target} min, así que tiene la estación {n} para él solo.",
+      "step_longer_than_target_shared": "{step} toma por sí solo {value} min, más que el ciclo objetivo de {target} min, en la estación {n}, que también tiene otros pasos."
     },
     "moveHeading": "Mover un paso con el teclado o un lector de pantalla",
     "moveFormHelp": "El mismo movimiento que en la gráfica, hecho desde un formulario, ya que la gráfica no se alcanza con el teclado.",
@@ -178,7 +190,6 @@
       "predecessor_later": "{step} no puede ir a la estación {to}: debe ir después de {other}, que está en la estación {at}.",
       "follower_earlier": "{step} no puede ir a la estación {to}: {other}, que debe ir después, está en la estación {at}."
     },
-    "leftOut": "Fuera del balanceo, porque su base de tiempo es por bulto, hasta que los bultos se repartan entre sus piezas: {steps}.",
     "chart": {
       "layer": "Paso {n} de cada estación",
       "newStation": "Estación nueva",
@@ -188,6 +199,23 @@
       "aria": "Gráfica apilada: {count} estaciones, cada barra el ciclo de una estación con sus pasos apilados, con el takt en {takt} min y la línea del ciclo objetivo en {target} min.",
       "keyBars": "Cada barra es el ciclo de una estación, con sus pasos apilados en su parte de él (con un operario, sus minutos para ese operario); una barra roja pasa la línea objetivo",
       "keyTarget": "Línea continua: ciclo objetivo, {value} min"
+    },
+    "perBundle": "{value} por bulto ÷ {n} piezas",
+    "waitingAt": "Espera {value} min por pieza",
+    "bundleSize": "Los pasos por bulto se reparten entre un bulto de {n} piezas (se fija junto al escenario).",
+    "math": {
+      "heading": "El cálculo: bultos y espera",
+      "shareStep": "Pasos por bulto, repartidos en el bulto",
+      "shareResult": "{count} paso(s) por bulto",
+      "perBundle": "Minutos permitidos por bulto, {step}",
+      "share": "Minutos permitidos por pieza, {step}",
+      "bundle": "Tamaño de bulto, piezas",
+      "waitingStep": "Espera en cada estación",
+      "waitingResult": "estación más lenta {n}, {value} min",
+      "slowest": "Ciclo de la estación más lenta, min",
+      "cycle": "Ciclo de la estación {n}, min",
+      "waiting": "Espera por pieza, estación {n}, min",
+      "rule": "Una parte cuya división no termina se muestra redondeada a 2 decimales, la mitad hacia arriba; el balanceo trabaja con la parte exacta."
     }
   },
   "staffing": {
@@ -446,7 +474,7 @@
       "stations": {
         "title": "Estaciones y movimientos a mano",
         "body": {
-          "allowed": "Los minutos permitidos de cada paso salen de los minutos básicos y la configuración del archivo, exactos, sin redondear: un paso de máquina suma la tolerancia personal y por fatiga más la de demoras de máquina; cualquier otro paso, solo la personal y por fatiga. Los pasos cuya base de tiempo es por bulto quedan fuera hasta que los bultos se repartan entre sus piezas.",
+          "allowed": "Los minutos permitidos salen de los minutos básicos y la configuración del archivo: un paso de máquina suma la tolerancia personal y por fatiga más la de demoras de máquina; los demás pasos, solo la personal y por fatiga. Se muestran exactos, también los minutos por bulto de un paso por bulto; su parte por pieza se redondea a 2 decimales, la mitad hacia arriba, desde el valor exacto.",
           "method": "Las estaciones se proponen por peso posicional ordenado. Del más pesado al más ligero, cada paso va a la primera estación no anterior a la de sus predecesores que se mantenga dentro del ciclo objetivo; si ninguna lo hace, se abre una estación nueva. Un paso más largo que el ciclo objetivo recibe una estación propia, señalada.",
           "moves": "En la gráfica, haga clic en un paso y luego en la barra de otra estación o en Estación nueva; Escape u otro clic quita la selección. El formulario de abajo lo hace con el teclado. Un movimiento que pone un paso antes de uno que debe ir primero se rechaza, nombrando ambos; uno que lleva una estación más allá de la línea objetivo se hace y se señala. Un escenario cambiado conserva sus estaciones. Los balanceos no se guardan."
         },
@@ -459,7 +487,7 @@
         "examples": {
           "propose": {
             "given": "El archivo de ejemplo compartido format/examples/valid/product-2-v1-shared-predecessor.json (personal y por fatiga 15%, demoras de máquina 5%); turno 60 min, descansos 0 min, paro planeado 0 min, demanda 60 piezas, eficiencia planeada 80%",
-            "result": "ciclo objetivo 0,80 min; permitidos S10 0,23, S20 0,6, S25 0,18; peso S10 1,01, S20 0,6, S25 0,18; estación 1: S10, S25, 0,41 min; estación 2: S20, 0,6 min; fuera: S30",
+            "result": "ciclo objetivo 0,80 min; permitidos S10 0,23, S20 0,6, S25 0,18, S30 0,115; peso S10 1,125, S20 0,715, S25 0,295, S30 0,115; estación 1: S10, S25, 0,41 min; estación 2: S20, S30, 0,715 min",
             "source": "Supriyono, Suryanto, Hendra y Efendi (2020), “Line Balancing Analysis by Used Rank Positional Weight (RPW)”, SINTEK 14(2), p. 124, https://jurnal.umj.ac.id/index.php/sintek/article/download/7598/5104; Kayar y Akyalçın (2014), Fibres & Textiles in Eastern Europe 22, 6(108), p. 12, https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f3f5399d-46ba-4903-98ba-a8e59a91fd90/c/FTEE_108_8.pdf; ambos consultados el 2026-12-10. Minutos permitidos: la regla del Sequence builder, decisión del propietario del 2026-12-25"
           },
           "flagged": {
@@ -569,7 +597,69 @@
             "source": "Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf, consultado el 2026-12-10: 1380 × 5,5 ÷ (23 × 10 × 60) = 55%"
           }
         }
+      },
+      "bundles": {
+        "title": "Bultos y espera",
+        "body": {
+          "share": "Un paso cuya base de tiempo es por bulto (manejo de bulto, medido una vez por bulto) entra al balanceo con su parte por pieza: sus minutos permitidos por bulto, calculados como en cualquier paso, divididos entre el tamaño de bulto. El tamaño de bulto está junto al escenario, 12 piezas salvo que lo cambie, un número entero mayor que 0. Un bulto más chico cuesta más por pieza. Su tiempo de marcha de máquina, si lo tiene, se reparte igual.",
+          "waiting": "Cada estación espera, por pieza, el ciclo de la estación más lenta menos el suyo: el desbalance, mostrado junto a la estación. La estación más lenta espera 0. Con operarios en paralelo, el ciclo de la estación es su tiempo por pieza de la línea, así que “Espera X min por pieza” es la espera de la estación por pieza de la línea, no el tiempo ocioso de cada operario.",
+          "shown": "Una parte cuya división no termina se muestra redondeada a 2 decimales, la mitad hacia arriba; el balanceo trabaja con la parte exacta."
+        },
+        "formulas": {
+          "share": "Minutos permitidos por pieza, paso por bulto = ((Minutos permitidos por bulto) ÷ (Tamaño de bulto, piezas))",
+          "waiting": "Espera por pieza, estación, min = ((Ciclo de la estación más lenta, min) − (Ciclo de la estación, min))"
+        },
+        "examples": {
+          "twelve": {
+            "given": "Un paso por bulto de 1,2 min básicos, personal y por fatiga 15%, tamaño de bulto 12 piezas",
+            "result": "permitidos 1,38 min por bulto; 0,115 min por pieza",
+            "source": "La decisión del propietario sobre bultos del 2026-12-25 (el SPEC de esta aplicación, escenario S5 y su respuesta conocida: 1,20 × 1,15 ÷ 12 = 0,115); el tamaño de bulto de 12: decisión D4 del SPEC"
+          },
+          "six": {
+            "given": "Un paso por bulto de 1,2 min básicos, personal y por fatiga 15%, tamaño de bulto 6 piezas",
+            "result": "permitidos 1,38 min por bulto; 0,23 min por pieza",
+            "source": "Calculado con la misma regla, no es una respuesta publicada: los lotes más chicos cuestan más por pieza (el SPEC de esta aplicación, escenario S5)"
+          },
+          "waiting": {
+            "given": "Las estaciones del ejemplo 1 de Estaciones y movimientos a mano (tamaño de bulto 12 piezas)",
+            "result": "la estación 1 espera 0,305 min; la estación 2 espera 0 min",
+            "source": "El SPEC de esta aplicación, escenario S5: el desbalance se muestra como espera; las estaciones como se calculan en Estaciones y movimientos a mano"
+          }
+        }
+      },
+      "models": {
+        "title": "Cada modelo, y pitch",
+        "body": {
+          "models": "Planear como otro modelo, en la fila de una secuencia cargada, la agrega al escenario de la secuencia abierta. Cada modelo se balancea por su cuenta, uno tras otro en la página: sus propias estaciones, movimientos a mano, gráfica, personas y capacidad. Una estación más allá de la línea objetivo se lista para su modelo arriba de los modelos; las estaciones nunca se promedian entre modelos, así que la sobrecarga de un modelo nunca queda oculta.",
+          "pitch": "El pitch es takt × cantidad por empaque, las piezas de un empaque: el tiempo para hacer un empaque. La cantidad por empaque empieza vacía, sin valor inicial, y el pitch se muestra con el takt solo cuando se escribe, un número entero mayor que 0."
+        },
+        "formulas": {
+          "pitch": "Pitch, min = ((Takt, min) × (Cantidad por empaque, piezas))"
+        },
+        "examples": {
+          "overload": {
+            "given": "Turno 60 min, descansos 0 min, paro planeado 0 min, demanda 60 piezas, eficiencia planeada 80%; modelo 1: pasos seguidos de 0,9 y 0,5 min permitidos; modelo 2: pasos seguidos de 0,6 y 0,6 min permitidos",
+            "result": "modelo 1: estación 1 más allá de la línea objetivo por 0,1 min; modelo 2: ninguna estación más allá de la línea objetivo",
+            "source": "El SPEC de esta aplicación, escenario S4 y AC5: cada modelo se balancea por su cuenta, y la sobrecarga de un modelo se muestra, nunca se promedia"
+          },
+          "lexicon": {
+            "given": "Turno 60 min, descansos 0 min, paro planeado 0 min, demanda 60 piezas, eficiencia planeada 85%, empaque 20 piezas",
+            "result": "takt 1,00 min; pitch 20,00 min",
+            "source": "Lean Enterprise Institute, Lean Lexicon, “Pitch”, https://www.lean.org/lexicon-terms/pitch/, consultado el 2026-12-10: “takt time x pack-out quantity = pitch”, 1 minuto × 20 piezas = 20 minutos"
+          }
+        }
       }
     }
+  },
+  "models": {
+    "heading": "Modelos en este escenario",
+    "help": "Cada modelo se balancea por su cuenta, con sus propias estaciones, gráfica y capacidad. Una estación más allá de la línea objetivo se lista para su modelo, nunca promediada con otro modelo.",
+    "model": "Modelo: {name}, versión {n}",
+    "remove": "Quitar este modelo",
+    "removeNamed": "Quitar {name}, versión {n}, de este escenario",
+    "over": "{name}, versión {n}, más allá de la línea objetivo: {stations}.",
+    "station": "estación {n}",
+    "within": "{name}, versión {n}: ninguna estación más allá de la línea objetivo.",
+    "notYet": "{name}, versión {n}: aún sin balancear."
   }
 }

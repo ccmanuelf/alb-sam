@@ -3,7 +3,7 @@ import type { Balance, SkillProblem } from '@/lib/api'
 import type { FormulaWords } from '@/lib/formula'
 import type { GradeRow, OperatorRow } from '@/lib/staffing'
 import { IconPlus, IconTrash } from '@tabler/icons-vue'
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
@@ -18,6 +18,8 @@ const props = defineProps<{ balance: Balance, problems: SkillProblem[] }>()
 const operators = defineModel<OperatorRow[]>('operators', { required: true })
 const grades = defineModel<GradeRow[]>('grades', { required: true })
 const { t, locale } = useI18n()
+// Element ids of this panel's own, so two models on one page never share one.
+const uid = useId()
 
 const words = computed<FormulaWords>(() => ({ roundUp: t('calc.words.roundUp'), larger: t('calc.words.larger'), smaller: t('calc.words.smaller') }))
 const math = computed(() => staffingMath(props.balance, t, words.value))
@@ -64,9 +66,9 @@ function removeGrade(index: number) {
 </script>
 
 <template>
-  <section aria-labelledby="staffing-heading" class="flex max-w-3xl flex-col gap-4" data-testid="staffing">
+  <section :aria-labelledby="`${uid}-staffing-heading`" class="flex max-w-3xl flex-col gap-4" data-testid="staffing">
     <div>
-      <h3 id="staffing-heading" class="mb-1 text-heading-3">{{ t('staffing.heading') }}</h3>
+      <h3 :id="`${uid}-staffing-heading`" class="mb-1 text-heading-3">{{ t('staffing.heading') }}</h3>
       <p class="text-subtle-foreground">{{ t('staffing.help') }}</p>
     </div>
 
@@ -173,8 +175,8 @@ function removeGrade(index: number) {
       <p class="mt-1 text-label font-normal text-subtle-foreground" data-testid="round-note">{{ t('staffing.roundNote') }}</p>
     </div>
 
-    <section aria-labelledby="staffing-math-heading" data-testid="staffing-math">
-      <h4 id="staffing-math-heading" class="text-heading-3">{{ t('staffing.math.heading') }}</h4>
+    <section :aria-labelledby="`${uid}-staffing-math-heading`" data-testid="staffing-math">
+      <h4 :id="`${uid}-staffing-math-heading`" class="text-heading-3">{{ t('staffing.math.heading') }}</h4>
       <p class="text-subtle-foreground">{{ t('calc.mathLead') }}</p>
       <p class="mb-2 text-label font-normal text-subtle-foreground">{{ t('calc.mathRead') }}</p>
       <MathStep v-for="(item, index) in math" :key="index" :index="index + 1" :title="item.title" :result="item.result">

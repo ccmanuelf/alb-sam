@@ -10,6 +10,14 @@ import { divide, formula, multiply, quantity, showNumber, subtract } from '@/lib
 /** The fields' names, in the order the page shows them. */
 export const FIELDS = ['shift_min', 'breaks_min', 'downtime_min', 'demand_pieces', 'efficiency_pct'] as const
 
+/**
+ * The scenario's whole-number counts, shown after the fields: the bundle size, 12 pieces unless changed (SPEC S5, D4),
+ * and the pack-out quantity for pitch (the approved build plan's levelling piece, K-26, Lean Lexicon "Pitch"), blank
+ * until entered, with no default: pitch is shown only once a pack-out quantity is entered.
+ */
+export const COUNTS = ['bundle_pieces', 'packout_pieces'] as const
+export const DEFAULT_BUNDLE = 12
+
 /** A field's value as the page sends it: a blank, or anything that is not a number, goes as null, never as 0. */
 export function readInput(raw: string | number | null | undefined): number | null {
   if (typeof raw === 'number')
@@ -20,8 +28,8 @@ export function readInput(raw: string | number | null | undefined): number | nul
   return Number.isFinite(value) ? value : null
 }
 
-export function scenario(raw: Record<(typeof FIELDS)[number], string | number | null | undefined>): TaktInputs {
-  return Object.fromEntries(FIELDS.map(name => [name, readInput(raw[name])])) as unknown as TaktInputs
+export function scenario(raw: Record<(typeof FIELDS)[number] | (typeof COUNTS)[number], string | number | null | undefined>): TaktInputs {
+  return Object.fromEntries([...FIELDS, ...COUNTS].map(name => [name, readInput(raw[name])])) as unknown as TaktInputs
 }
 
 /** The planned efficiency as a percentage, from the efficiency the backend rounded and used, not the typed value. */
@@ -47,7 +55,7 @@ export function problemText(problem: TaktProblem, t: Translate, locale: string):
   const input = t(`takt.field.${problem.input}`)
   if (problem.reason === 'too_large') {
     const limit = (problem.limit ?? 0).toLocaleString(locale)
-    return problem.input === 'takt_min' ? t('takt.problem.tooLarge.takt_min', { limit }) : t('takt.problem.too_large', { input, limit })
+    return problem.input === 'takt_min' || problem.input === 'pitch_min' ? t(`takt.problem.tooLarge.${problem.input}`, { limit }) : t('takt.problem.too_large', { input, limit })
   }
   if (problem.input === 'efficiency_pct' && problem.reason === 'not_positive')
     return t('takt.problem.efficiencyNotPositive', { input })
@@ -73,7 +81,7 @@ export interface MathStepView {
 /** The math view: one named step per formula, every group in parentheses, each step then this run's numbers. */
 export function mathSteps(result: TaktResult, t: Translate, locale: string, words: FormulaWords): MathStepView[] {
   const { inputs, decimals } = result
-  const field = (name: keyof TaktInputs) => quantity(t(`takt.field.${name}`), inputs[name])
+  const field = (name: (typeof FIELDS)[number]) => quantity(t(`takt.field.${name}`), inputs[name])
   const min = t('takt.unit')
 
   const available = step(t('takt.math.available'), subtract(subtract(field('shift_min'), field('breaks_min')), field('downtime_min')), result.available_min, decimals.available_min, min, words)
@@ -81,12 +89,19 @@ export function mathSteps(result: TaktResult, t: Translate, locale: string, word
   const efficiency = step(t('takt.math.efficiency'), divide(field('efficiency_pct'), quantity(t('takt.math.hundred'), 100)), result.efficiency, decimals.efficiency, undefined, words)
   const target = step(t('takt.math.target'), multiply(takt.result, efficiency.result), result.target_cycle_min, decimals.target_cycle_min, min, words)
 
-  return [
+  const steps = [
     { title: t('takt.math.availableStep'), result: `${minutes(result.available_min, locale)} ${min}`, formula: available },
     { title: t('takt.math.taktStep'), result: `${minutes(result.takt_min, locale)} ${min}`, formula: takt },
     { title: t('takt.math.efficiencyStep'), result: showNumber(result.efficiency, decimals.efficiency), formula: efficiency },
     { title: t('takt.math.targetStep'), result: `${minutes(result.target_cycle_min, locale)} ${min}`, formula: target },
   ]
+  // Pitch is shown only once a pack-out quantity is entered, which has no default: takt × pack-out quantity (the
+  // approved build plan's levelling piece, K-26, Lean Lexicon, "Pitch").
+  if (result.pitch_min !== null && inputs.packout_pieces !== null) {
+    const pitch = step(t('takt.math.pitch'), multiply(takt.result, quantity(t('takt.field.packout_pieces'), inputs.packout_pieces)), result.pitch_min, decimals.pitch_min, min, words)
+    steps.push({ title: t('takt.math.pitchStep'), result: `${minutes(result.pitch_min, locale)} ${min}`, formula: pitch })
+  }
+  return steps
 }
 
 /** The chart's two levels and the band between them (SPEC S2): the band is planned losses, not spare time. */

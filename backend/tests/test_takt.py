@@ -77,7 +77,7 @@ def test_each_result_carries_the_rounded_value_the_next_step_uses(server: tuple[
     _, body = scenario(server, shift_min=100, breaks_min=0, demand_pieces=3)
     assert body["takt_min"] == 33.33
     assert body["target_cycle_min"] == 28.33
-    assert body["decimals"] == {"available_min": 2, "takt_min": 2, "efficiency": 4, "target_cycle_min": 2}
+    assert body["decimals"] == {"available_min": 2, "takt_min": 2, "efficiency": 4, "target_cycle_min": 2, "pitch_min": 2}
     # Half up, as the page's toFixed rounds: 0.125 exactly is shown as 0.13.
     _, body = scenario(server, shift_min=1, breaks_min=0, demand_pieces=8, efficiency_pct=100)
     assert body["takt_min"] == 0.13
@@ -85,8 +85,10 @@ def test_each_result_carries_the_rounded_value_the_next_step_uses(server: tuple[
 
 def test_the_answer_echoes_the_inputs_it_used(server: tuple[str, int]) -> None:
     _, body = scenario(server)
+    # The bundle size the request left out is the SPEC's 12 (D4); with no pack-out quantity there is no pitch.
     assert body["inputs"] == {"shift_min": 480, "breaks_min": 40, "downtime_min": 0, "demand_pieces": 85,
-                              "efficiency_pct": 85}
+                              "efficiency_pct": 85, "bundle_pieces": 12, "packout_pieces": None}
+    assert body["pitch_min"] is None
 
 
 def test_demand_0_is_refused_before_any_division(server: tuple[str, int]) -> None:

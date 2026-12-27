@@ -7,9 +7,10 @@ import { chartAction, flagText, refusalText, segmentOf, stackedChart } from '@/l
 import { layerAt } from '@/lib/stack'
 import StationBalance from '@/screens/StationBalance.vue'
 
-// What the stations screen shows of the backend's balance, and what it sends. The balance below is the backend's
-// answer for the shared example file product-2-v1 at a target cycle of 0.80 min (backend/tests/test_guide.py runs the
-// same through the real backend); the page's round trip to the real API is checked in tests/e2e/stations.spec.ts.
+// What the stations screen shows of the backend's balance, and what it sends. The balance below is made up from the
+// backend's answer for the shared example file product-2-v1 at a target cycle of 0.80 min, with its step per bundle,
+// S30, taken out, so each station holds the per-piece steps alone (backend/tests/test_guide.py runs the whole file
+// through the real backend); the page's round trip to the real API is checked in tests/e2e/stations.spec.ts.
 
 // jsdom has no canvas, so ECharts is replaced here; what it really draws is checked in the browser tests. The fake
 // plot maps a click's x to the column and its y to the value, one to one, so a test can click "column 1, at 0.3".
@@ -37,25 +38,26 @@ vi.mock('echarts/renderers', () => ({ CanvasRenderer: {} }))
 const balance: Balance = {
   sequence: { key: 'product-2', version: 1 },
   takt: {
-    inputs: { shift_min: 60, breaks_min: 0, downtime_min: 0, demand_pieces: 60, efficiency_pct: 80 },
+    inputs: { shift_min: 60, breaks_min: 0, downtime_min: 0, demand_pieces: 60, efficiency_pct: 80, bundle_pieces: 12, packout_pieces: null },
     available_min: 60,
     takt_min: 1,
     efficiency: 0.8,
     target_cycle_min: 0.8,
-    decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2 },
+    pitch_min: null,
+    decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2, pitch_min: 2 },
   },
   settings: { personal_fatigue_percent: 15, machine_delay_percent: 5 },
   steps: [
-    { op_id: 'S10', step: 10, operation: 'Match front and back', kind: 'manual', basic_time_min: 0.2, allowed_min: '0.23', weight_min: '1.01', rank: 1, crew_size: 1, machine_tool: null, machine_run_min: '0' },
-    { op_id: 'S20', step: 20, operation: 'Sew side seams', kind: 'machine_held', basic_time_min: 0.5, allowed_min: '0.6', weight_min: '0.6', rank: 2, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
-    { op_id: 'S25', step: 25, operation: 'Sew label', kind: 'machine_held', basic_time_min: 0.15, allowed_min: '0.18', weight_min: '0.18', rank: 3, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
+    { op_id: 'S10', step: 10, operation: 'Match front and back', kind: 'manual', basic_time_min: 0.2, time_basis: 'per_piece', allowed_min: '0.23', bundle_allowed_min: null, weight_min: '1.01', rank: 1, crew_size: 1, machine_tool: null, machine_run_min: '0' },
+    { op_id: 'S20', step: 20, operation: 'Sew side seams', kind: 'machine_held', basic_time_min: 0.5, time_basis: 'per_piece', allowed_min: '0.6', bundle_allowed_min: null, weight_min: '0.6', rank: 2, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
+    { op_id: 'S25', step: 25, operation: 'Sew label', kind: 'machine_held', basic_time_min: 0.15, time_basis: 'per_piece', allowed_min: '0.18', bundle_allowed_min: null, weight_min: '0.18', rank: 3, crew_size: 1, machine_tool: 'Lockstitch', machine_run_min: '0' },
   ],
   stations: [
-    { number: 1, op_ids: ['S10', 'S25'], allowed_min: '0.41', operators: [{ name: null, rate_pct: '100', operator_min: '0.41', operator_min_value: 0.41, steps_operator: [{ op_id: 'S10', grade: null, pct: '100', operator_min: '0.23', operator_min_value: 0.23 }, { op_id: 'S25', grade: null, pct: '100', operator_min: '0.18', operator_min_value: 0.18 }] }], cycle_min: '0.41', cycle_min_value: 0.41, steps_cycle: [{ op_id: 'S10', cycle_min: '0.23', cycle_min_value: 0.23 }, { op_id: 'S25', cycle_min: '0.18', cycle_min_value: 0.18 }], over_target: false, over_by_min: '0', people: 1, machine_tools: ['Lockstitch'] },
-    { number: 2, op_ids: ['S20'], allowed_min: '0.6', operators: [{ name: null, rate_pct: '100', operator_min: '0.6', operator_min_value: 0.6, steps_operator: [{ op_id: 'S20', grade: null, pct: '100', operator_min: '0.6', operator_min_value: 0.6 }] }], cycle_min: '0.6', cycle_min_value: 0.6, steps_cycle: [{ op_id: 'S20', cycle_min: '0.6', cycle_min_value: 0.6 }], over_target: false, over_by_min: '0', people: 1, machine_tools: ['Lockstitch'] },
+    { number: 1, op_ids: ['S10', 'S25'], allowed_min: '0.41', operators: [{ name: null, rate_pct: '100', operator_min: '0.41', operator_min_value: 0.41, steps_operator: [{ op_id: 'S10', grade: null, pct: '100', operator_min: '0.23', operator_min_value: 0.23 }, { op_id: 'S25', grade: null, pct: '100', operator_min: '0.18', operator_min_value: 0.18 }] }], cycle_min: '0.41', cycle_min_value: 0.41, steps_cycle: [{ op_id: 'S10', cycle_min: '0.23', cycle_min_value: 0.23 }, { op_id: 'S25', cycle_min: '0.18', cycle_min_value: 0.18 }], over_target: false, over_by_min: '0', waiting_min: '0.19', waiting_min_value: 0.19, people: 1, machine_tools: ['Lockstitch'] },
+    { number: 2, op_ids: ['S20'], allowed_min: '0.6', operators: [{ name: null, rate_pct: '100', operator_min: '0.6', operator_min_value: 0.6, steps_operator: [{ op_id: 'S20', grade: null, pct: '100', operator_min: '0.6', operator_min_value: 0.6 }] }], cycle_min: '0.6', cycle_min_value: 0.6, steps_cycle: [{ op_id: 'S20', cycle_min: '0.6', cycle_min_value: 0.6 }], over_target: false, over_by_min: '0', waiting_min: '0', waiting_min_value: 0, people: 1, machine_tools: ['Lockstitch'] },
   ],
   flags: [],
-  left_out: [{ op_id: 'S30', operation: 'Tie and pass bundle', reason: 'per_bundle' }],
+  bundle_pieces: 12,
   moved: null,
   people_total: 2,
   machines: [{ machine_tool: 'Lockstitch', op_ids: ['S20', 'S25'], allowed_min: '0.78', run_min: '0', piece_min: '0.78', needed: '0.975', whole: 1 }],
@@ -193,7 +195,10 @@ describe('the stations screen', () => {
     await settle()
     expect(sent[0]).toEqual({ path: '/api/balance', body: { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs, skill: { operators: [] } } })
     expect([...host.querySelectorAll('[data-testid="station-total"]')].map(el => el.textContent)).toEqual(['Station 1: 0.41 min', 'Station 2: 0.6 min'])
-    expect(host.querySelector('[data-testid="left-out"]')!.textContent).toContain('S30')
+    expect([...host.querySelectorAll('[data-testid="station-waiting"]')].map(el => el.textContent)).toEqual(['Waits 0.19 min per piece', 'Waits 0 min per piece'])
+    // No step per bundle here: no share under a step, no bundle size line.
+    expect(host.querySelector('[data-testid="per-bundle"]')).toBeNull()
+    expect(host.querySelector('[data-testid="bundle-size"]')).toBeNull()
 
     const [step, to] = [...host.querySelectorAll<HTMLSelectElement>('[data-testid="move-form"] select')] as [HTMLSelectElement, HTMLSelectElement]
     step.value = 'S10'

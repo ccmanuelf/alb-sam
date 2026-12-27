@@ -14,7 +14,14 @@ file (basic minutes plus the personal and fatigue allowance, and the machine del
 stacked chart with takt and the target line and a list of stations with their steps and totals. A step can be moved by
 hand to another station or a new one, on the chart itself or with a form for the keyboard: a move that would put a step
 before one it must follow is refused, naming both steps, and one that takes a station past the target line is made and
-flagged. Steps whose time basis is per bundle are left out for now, with a note, and balances are not saved. Each
+flagged. A step whose time basis is per bundle joins the balance with its share per piece, (allowed minutes per
+bundle) ÷ (bundle size), the bundle size set beside the scenario, 12 pieces unless changed (SPEC D4), so a smaller lot
+costs more per piece: 1.20 min at 15% over 12 pieces is 1.20 × 1.15 ÷ 12 = 0.115 min per piece, the owner's example
+(SPEC known answers, owner, 2026-12-25). Each station shows its waiting per piece, the slowest station's cycle less its own. Another loaded sequence can be
+planned on the same scenario as another model: each model is balanced on its own, with its own stations, chart, people
+and capacity, and a station past the target line is listed for its model, never averaged with another's. With a
+pack-out quantity entered (no default), pitch = takt × pack-out quantity shows with the takt (Lean Enterprise
+Institute, Lean Lexicon, "Pitch"). Balances are not saved. Each
 station has one operator, or more working in parallel, each doing the whole station's work on different pieces; each
 has a performance rate, 100% unless changed, and may have a grade on a step from an editable list that starts at A 100%,
 B 60% and C 40% of the hourly target. A station's time for an operator is (allowed minutes) ÷ (grade, or else rate);
@@ -116,8 +123,15 @@ con el mismo código del Sequence builder (`backend/app/allowances.py`, copia ex
 gráfica apilada con el takt y la línea objetivo y una lista de estaciones con sus pasos y totales. Un paso puede moverse
 a mano a otra estación o a una nueva, en la gráfica misma o con un formulario para el teclado: un movimiento que pondría
 un paso antes de uno que debe ir primero se rechaza, nombrando ambos pasos, y uno que lleva una estación más allá de la
-línea objetivo se hace y se señala. Los pasos cuya base de tiempo es por bulto quedan fuera por ahora, con una nota, y
-los balanceos no se guardan. Cada estación tiene un operario, o más trabajando en paralelo, cada uno con todo el
+línea objetivo se hace y se señala. Un paso cuya base de tiempo es por bulto entra al balanceo con su parte por pieza,
+(minutos permitidos por bulto) ÷ (tamaño de bulto), con el tamaño de bulto junto al escenario, 12 piezas salvo que se
+cambie (SPEC D4), así que un lote más chico cuesta más por pieza: 1,20 min al 15% entre 12 piezas son 1,20 × 1,15 ÷ 12 =
+0,115 min por pieza, el ejemplo del propietario (respuestas conocidas del SPEC, propietario, 2026-12-25). Cada estación muestra su espera por pieza, el ciclo de la estación más
+lenta menos el suyo. Otra secuencia cargada puede planearse en el mismo escenario como otro modelo: cada modelo se
+balancea por su cuenta, con sus propias estaciones, gráfica, personas y capacidad, y una estación más allá de la línea
+objetivo se lista para su modelo, nunca promediada con la de otro. Con una cantidad por empaque escrita (sin valor
+inicial), el pitch = takt × cantidad por empaque se muestra con el takt (Lean Enterprise Institute, Lean Lexicon,
+"Pitch"). Los balanceos no se guardan. Cada estación tiene un operario, o más trabajando en paralelo, cada uno con todo el
 trabajo de la estación en piezas distintas; cada uno tiene un ritmo de desempeño, 100% salvo que se cambie, y puede
 tener un grado en un paso, de una lista editable que empieza en A 100%, B 60% y C 40% de la meta por hora. El tiempo de
 la estación para un operario es (minutos permitidos) ÷ (grado, o si no ritmo); su ciclo, 60 ÷ (la suma sobre sus

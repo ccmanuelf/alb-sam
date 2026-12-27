@@ -32,6 +32,9 @@ const station = (number: number, op: string, minutes: string, name: string) => (
   steps_cycle: [{ op_id: op, cycle_min: minutes, cycle_min_value: Number(minutes) }],
   over_target: true,
   over_by_min: '0.01',
+  // Waiting from the slowest station, 0.33: (0.33) − (0.3) at station 1, none at station 2.
+  waiting_min: number === 1 ? '0.03' : '0',
+  waiting_min_value: number === 1 ? 0.03 : 0,
   people: 1,
   machine_tools: [],
 })
@@ -39,21 +42,22 @@ const station = (number: number, op: string, minutes: string, name: string) => (
 const balance: Balance = {
   sequence: { key: 'k-14', version: 1 },
   takt: {
-    inputs: { shift_min: 576, breaks_min: 0, downtime_min: 0, demand_pieces: 1588, efficiency_pct: 80 },
+    inputs: { shift_min: 576, breaks_min: 0, downtime_min: 0, demand_pieces: 1588, efficiency_pct: 80, bundle_pieces: 12, packout_pieces: null },
     available_min: 576,
     takt_min: 0.36,
     efficiency: 0.8,
     target_cycle_min: 0.29,
-    decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2 },
+    pitch_min: null,
+    decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2, pitch_min: 2 },
   },
   settings: { personal_fatigue_percent: 0, machine_delay_percent: 0 },
   steps: [
-    { op_id: 'S1', step: 10, operation: 'Step S1', kind: 'manual', basic_time_min: 0.3, allowed_min: '0.3', weight_min: '0.63', rank: 1, crew_size: 1, machine_tool: null, machine_run_min: '0' },
-    { op_id: 'S2', step: 20, operation: 'Step S2', kind: 'manual', basic_time_min: 0.33, allowed_min: '0.33', weight_min: '0.33', rank: 2, crew_size: 1, machine_tool: null, machine_run_min: '0' },
+    { op_id: 'S1', step: 10, operation: 'Step S1', kind: 'manual', basic_time_min: 0.3, time_basis: 'per_piece', allowed_min: '0.3', bundle_allowed_min: null, weight_min: '0.63', rank: 1, crew_size: 1, machine_tool: null, machine_run_min: '0' },
+    { op_id: 'S2', step: 20, operation: 'Step S2', kind: 'manual', basic_time_min: 0.33, time_basis: 'per_piece', allowed_min: '0.33', bundle_allowed_min: null, weight_min: '0.33', rank: 2, crew_size: 1, machine_tool: null, machine_run_min: '0' },
   ],
   stations: [station(1, 'S1', '0.3', 'Ana'), station(2, 'S2', '0.33', 'Luis')],
   flags: [],
-  left_out: [],
+  bundle_pieces: 12,
   moved: null,
   people_total: 2,
   machines: [],

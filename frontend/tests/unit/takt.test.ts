@@ -14,23 +14,25 @@ const i18n = createI18n({ legacy: false, locale: 'en', messages: { en, es } })
 const t = (key: string, values?: Record<string, unknown>) => i18n.global.t(key, values ?? {})
 const tEs = (key: string, values?: Record<string, unknown>) => i18n.global.t(key, values ?? {}, { locale: 'es' })
 
-const decimals = { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2 }
+const decimals = { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2, pitch_min: 2 }
 // Shift 480, break 40, downtime 0, demand 85, efficiency 85%: available 440, takt 5.18 (SPEC known answer).
 const shift480: TaktResult = {
-  inputs: { shift_min: 480, breaks_min: 40, downtime_min: 0, demand_pieces: 85, efficiency_pct: 85 },
+  inputs: { shift_min: 480, breaks_min: 40, downtime_min: 0, demand_pieces: 85, efficiency_pct: 85, bundle_pieces: 12, packout_pieces: null },
   available_min: 440,
   takt_min: 5.18,
   efficiency: 0.85,
   target_cycle_min: 4.4,
+  pitch_min: null,
   decimals,
 }
 // Takt 60 s at 80%: target 48 s, here in minutes (SPEC known answer).
 const takt1: TaktResult = {
-  inputs: { shift_min: 60, breaks_min: 0, downtime_min: 0, demand_pieces: 60, efficiency_pct: 80 },
+  inputs: { shift_min: 60, breaks_min: 0, downtime_min: 0, demand_pieces: 60, efficiency_pct: 80, bundle_pieces: 12, packout_pieces: null },
   available_min: 60,
   takt_min: 1,
   efficiency: 0.8,
   target_cycle_min: 0.8,
+  pitch_min: null,
   decimals,
 }
 
@@ -47,12 +49,14 @@ describe('what the page sends', () => {
   })
 
   it('sends every field, a blank one included', () => {
-    expect(scenario({ shift_min: 480, breaks_min: '', downtime_min: 0, demand_pieces: '85', efficiency_pct: 85 })).toEqual({
+    expect(scenario({ shift_min: 480, breaks_min: '', downtime_min: 0, demand_pieces: '85', efficiency_pct: 85, bundle_pieces: '12', packout_pieces: '' })).toEqual({
       shift_min: 480,
       breaks_min: null,
       downtime_min: 0,
       demand_pieces: 85,
       efficiency_pct: 85,
+      bundle_pieces: 12,
+      packout_pieces: null,
     })
   })
 })

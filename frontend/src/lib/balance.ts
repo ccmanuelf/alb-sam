@@ -1,4 +1,7 @@
-import type { Balance, BalanceFlag, MoveProblem } from '@/lib/api'
+import type { Balance, BalanceFlag, BalanceStep, MoveProblem } from '@/lib/api'
+import type { Formula, FormulaWords } from '@/lib/formula'
+import { divide, subtract } from '@/lib/formula'
+import { backed, figure } from '@/lib/staffing'
 import { minutes } from '@/lib/takt'
 
 // What the stations screen shows of the backend's balance (backend/app/balance.py). Every figure is the backend's:
@@ -18,11 +21,14 @@ export function allowed(text: string, locale: string): string {
   return text.replace('.', decimalMark(locale))
 }
 
-/** One plain line for each flag: a station past the target line, or a step longer than the target cycle. */
+/** One plain line for each flag: a station past the target line, or a step longer than the target cycle, alone or not. */
 export function flagText(flag: BalanceFlag, balance: Balance, t: Translate, locale: string): string {
   const target = minutes(balance.takt.target_cycle_min, locale)
-  if (flag.reason === 'step_longer_than_target')
-    return t('balance.flag.step_longer_than_target', { step: flag.op_id, value: allowed(flag.allowed_min, locale), target, n: flag.station })
+  if (flag.reason === 'step_longer_than_target') {
+    // A proposal gives such a step a station of its own; a hand move or a kept balance may put others with it.
+    const alone = (balance.stations.find(station => station.number === flag.station)?.op_ids.length ?? 1) <= 1
+    return t(alone ? 'balance.flag.step_longer_than_target' : 'balance.flag.step_longer_than_target_shared', { step: flag.op_id, value: allowed(flag.allowed_min, locale), target, n: flag.station })
+  }
   return t('balance.flag.station_past_target', { n: flag.station, value: allowed(flag.cycle_min, locale), target, over: allowed(flag.over_by_min, locale) })
 }
 
@@ -107,4 +113,69 @@ export function chartAction(balance: Balance, selected: string | null, column: n
   if (opId === selected)
     return { kind: 'clear' }
   return opId ? { kind: 'select', opId } : { kind: 'none' }
+}
+
+/** A step per bundle's figure under its per-piece share: its allowed minutes per bundle ÷ the bundle size. */
+export function perBundleText(step: BalanceStep, balance: Balance, t: Translate, locale: string): string {
+  return step.bundle_allowed_min === null
+    ? ''
+    : t('balance.perBundle', { value: allowed(step.bundle_allowed_min, locale), n: balance.bundle_pieces.toLocaleString(locale) })
+}
+
+export interface BalanceMathStep {
+  title: string
+  result: string
+  formulas: Formula[]
+}
+
+/**
+ * The math view for bundles and waiting (SPEC S5): each step per bundle's share per piece, (allowed minutes per bundle)
+ * ÷ (bundle size), and, with more than one station, each station's waiting, (slowest station's cycle) − (its cycle).
+ * Every group is bracketed and each result is the backend's figure.
+ */
+export function bundleMath(balance: Balance, t: Translate, words: FormulaWords): BalanceMathStep[] {
+  const min = t('takt.unit')
+  const steps: BalanceMathStep[] = []
+  const bundled = balance.steps.filter(step => step.bundle_allowed_min !== null)
+  if (bundled.length) {
+    const size = figure(t('balance.math.bundle'), String(balance.bundle_pieces))
+    steps.push({
+      title: t('balance.math.shareStep'),
+      result: t('balance.math.shareResult', { count: bundled.length }),
+      formulas: bundled.map(step => backed(t('balance.math.share', { step: step.op_id }), divide(figure(t('balance.math.perBundle', { step: step.op_id }), step.bundle_allowed_min!), size), step.allowed_min, min, words)),
+    })
+  }
+  if (balance.stations.length > 1) {
+    const slowest = balance.stations.reduce((a, b) => (b.cycle_min_value > a.cycle_min_value ? b : a))
+    const top = figure(t('balance.math.slowest'), slowest.cycle_min)
+    steps.push({
+      title: t('balance.math.waitingStep'),
+      result: t('balance.math.waitingResult', { n: slowest.number, value: slowest.cycle_min }),
+      formulas: balance.stations.map(station => backed(t('balance.math.waiting', { n: station.number }), subtract(top, figure(t('balance.math.cycle', { n: station.number }), station.cycle_min)), station.waiting_min, min, words)),
+    })
+  }
+  return steps
+}
+
+/** A model planned on the scenario: its sequence and its balance, null until it has one. */
+export interface PlannedModel {
+  name: string
+  version: number
+  balance: Balance | null
+}
+
+/**
+ * One line per model (SPEC S4, AC5): the stations past the target line in that model's own balance, or that none is,
+ * or that it is not balanced yet. Each model is read on its own; nothing is summed or averaged across models.
+ */
+export function modelSummary(models: PlannedModel[], t: Translate): { over: boolean, text: string }[] {
+  return models.map((model) => {
+    const values = { name: model.name, n: model.version }
+    if (!model.balance)
+      return { over: false, text: t('models.notYet', values) }
+    const over = model.balance.stations.filter(station => station.over_target).map(station => station.number)
+    return over.length
+      ? { over: true, text: t('models.over', { ...values, stations: over.map(n => t('models.station', { n })).join(', ') }) }
+      : { over: false, text: t('models.within', values) }
+  })
 }

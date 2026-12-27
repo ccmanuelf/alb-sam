@@ -13,9 +13,16 @@ station opens at the end. A step longer than the target cycle can fit no station
 flagged. Equal weights keep the order of the predecessors (a step before the steps that follow it, then file order),
 so every step comes after all of its predecessors and the proposal can never break one.
 
-Steps whose time basis is per bundle are left out, with a note, whatever their kind: spreading a bundle over its pieces
-comes later (SPEC S5). The order they stand in still holds: a step after one left out follows that step's own
-predecessors.
+A step whose time basis is per bundle (bundle handling, timed once per bundle) joins the balance with its share per
+piece, spread over the pieces in a bundle by the scenario's bundle size (SPEC S5, D4; app/takt.py, 12 by default):
+
+    allowed minutes per bundle = (basic minutes) x (allowance factor)    (app/allowances.py, as for any step)
+    allowed minutes per piece  = (allowed minutes per bundle) / (bundle size, pieces)
+
+So a smaller lot costs more per piece: the owner's example, 1.20 min at 15% personal and fatigue, gives
+1.20 x 1.15 / 12 = 0.115 min per piece at 12 pieces (SPEC, known answers) and 0.23 at 6. Its machine run time, if it
+has any, is spread the same way. From there it is a step like any other: it has a weight, a station and an operator.
+Imbalance shows as waiting: each station waits, per piece, the slowest station's cycle less its own (app/staffing.py).
 
 A hand move takes the current stations and moves one step to another station, or to a new one at the end. A move that
 puts a step in an earlier station than one of its predecessors is refused, naming both steps; a move that takes a
@@ -23,8 +30,10 @@ station past the target line is made, and flagged. A station left empty is dropp
 Nothing here is kept: the page sends the stations back with each move.
 
 Allowed minutes come from app/allowances.py, the Sequence builder's rule kept here as an exact copy, so a step gives
-the same allowed minutes in both apps. They are exact decimals, never rounded, and station minutes and weights are
-their exact sums; every figure goes out as decimal text with no trailing zeros and never an exponent. Each station's
+the same allowed minutes in both apps. They are worked as exact fractions, never rounded, and station minutes and
+weights are their exact sums; every figure goes out by staffing.figure: in full, with no trailing zeros and never an
+exponent, when its decimal ends (every per-piece step's does), otherwise rounded half up to 2 decimals (a step per
+bundle spread over a bundle size whose division does not end), the app's rule for such a figure. Each station's
 operators, the time for each, its cycle, its people and the line's machines come from app/staffing.py (SPEC S6, D6):
 the page sends its operators and grade list with the stations, and an operator moves with its station. A station is
 proposed on allowed minutes; it is flagged past the target line on its cycle. Capacity in pieces, the
@@ -33,15 +42,15 @@ costs come later (SPEC S7).
 """
 
 import heapq
-from decimal import Decimal
+import math
 from fractions import Fraction
 from typing import Any
 
-from app.allowances import allowed_minutes, exact, exact_arithmetic
+from app.allowances import allowed_minutes, exact
 from app.allowances import text as exact_text
 from app.capacity import ActualMalformed, capacity, read_actual
 from app.sequence_file import read_sequence
-from app.staffing import Malformed, Skill, labour_content, read_skill, renumber, staff
+from app.staffing import Malformed, Skill, figure, labour_content, read_skill, renumber, staff
 from app.takt import takt
 
 
@@ -62,26 +71,21 @@ class MoveRefused(ValueError):
 
 
 class _Line:
-    """The sequence's per-piece steps in rank order, with each one's allowed minutes, weight and predecessors."""
+    """The sequence's steps in rank order, with each one's allowed minutes per piece, weight and predecessors. A step
+    per bundle counts its allowed minutes per bundle spread over the bundle size."""
 
-    def __init__(self, data: dict[str, Any]):
+    def __init__(self, data: dict[str, Any], bundle: int):
         operations = data["operations"]
         settings = data["settings"]
         index = {op["op_id"]: i for i, op in enumerate(operations)}
         order = _topological(operations, index)
-        per_piece = [op["time_basis"] == "per_piece" for op in operations]
-        allowed = [allowed_minutes(op, settings) if per_piece[i] else Decimal(0) for i, op in enumerate(operations)]
-
-        # The per-piece steps each step must follow: its own per-piece predecessors, and through a step left out (its
-        # time basis is per bundle), that step's. Worked in an order where every predecessor comes first, so no recursion.
-        follows: list[list[int]] = [[] for _ in operations]
-        for i in order:
-            seen: dict[int, None] = {}
-            for name in operations[i]["predecessors"]:
-                p = index[name]
-                for q in ([p] if per_piece[p] else follows[p]):
-                    seen.setdefault(q, None)
-            follows[i] = list(seen)
+        per_bundle = [op["time_basis"] == "per_bundle" for op in operations]
+        # Allowed minutes for the time basis the file gives (per piece, or per bundle), then per piece.
+        basis = [allowed_minutes(op, settings) for op in operations]
+        allowed = [Fraction(basis[i]) / bundle if per_bundle[i] else Fraction(basis[i]) for i in range(len(operations))]
+        run = [Fraction(exact(op.get("machine_run_min", 0))) / (bundle if per_bundle[i] else 1)
+               for i, op in enumerate(operations)]
+        follows: list[list[int]] = [list(dict.fromkeys(index[name] for name in op["predecessors"])) for op in operations]
 
         # Every step after each one, as a bit set over the file's order, worked from the last step back.
         children: list[list[int]] = [[] for _ in operations]
@@ -92,13 +96,12 @@ class _Line:
         for i in reversed(order):
             for c in children[i]:
                 after[i] |= (1 << c) | after[c]
-        # Each weight sums the allowed minutes of the steps in its bit set. Allowed minutes are exact decimals, so they
-        # are summed as whole units of the smallest place any of them uses, a byte of the set at a time: for each group
-        # of 8 steps, a table of the sums of every subset of them. A long sequence stays quick this way (a bit at a
-        # time, 10,000 steps in a row took over half a minute).
-        places = max([0, *(-a.as_tuple().exponent for a in allowed)])
-        with exact_arithmetic():
-            units = [int(a.scaleb(places)) for a in allowed]
+        # Each weight sums the allowed minutes of the steps in its bit set. They are exact fractions, so they are summed
+        # as whole units of their common denominator, a byte of the set at a time: for each group of 8 steps, a table
+        # of the sums of every subset of them. A long sequence stays quick this way (a bit at a time, 10,000 steps in a
+        # row took over half a minute).
+        scale = math.lcm(1, *(a.denominator for a in allowed))
+        units = [int(a * scale) for a in allowed]
         blocks = (len(operations) + 7) // 8
         tables = []
         for b in range(blocks):
@@ -108,27 +111,28 @@ class _Line:
                 j = 8 * b + low
                 table[v] = table[v & (v - 1)] + (units[j] if j < len(operations) else 0)
             tables.append(table)
-        with exact_arithmetic():
-            weight = [Decimal(units[i] + sum(map(list.__getitem__, tables, after[i].to_bytes(blocks, "little"))))
-                      .scaleb(-places) for i in range(len(operations))]
+        weight = [Fraction(units[i] + sum(map(list.__getitem__, tables, after[i].to_bytes(blocks, "little"))), scale)
+                  for i in range(len(operations))]
         followers: list[list[int]] = [[] for _ in operations]
         for c in range(len(operations)):
-            if per_piece[c]:
-                for p in follows[c]:
-                    followers[p].append(c)
+            for p in follows[c]:
+                followers[p].append(c)
 
         position = {i: n for n, i in enumerate(order)}
         self.operations = operations
         self.index = index
+        self.bundle = bundle
+        self.per_bundle = per_bundle
+        self.basis = basis
         self.allowed = allowed
+        self.run = run
         self.weight = weight
         self.follows = follows
         self.followers = followers
         # Heaviest first; equal weights in the order above, which puts every step after its predecessors.
-        self.ranked = sorted((i for i in range(len(operations)) if per_piece[i]), key=lambda i: (-weight[i], position[i]))
+        self.ranked = sorted(range(len(operations)), key=lambda i: (-weight[i], position[i]))
         self.rank = {i: n + 1 for n, i in enumerate(self.ranked)}
-        self.left_out = [i for i in order if not per_piece[i]]
-        self.per_piece = [i for i in range(len(operations)) if per_piece[i]]
+        self.steps = list(range(len(operations)))
 
 
 def _topological(operations: list[dict[str, Any]], index: dict[str, int]) -> list[int]:
@@ -152,48 +156,45 @@ def _topological(operations: list[dict[str, Any]], index: dict[str, int]) -> lis
     return order
 
 
-def _propose(line: _Line, target: Decimal) -> list[list[int]]:
+def _propose(line: _Line, target: Fraction) -> list[list[int]]:
     stations: list[list[int]] = []
-    loads: list[Decimal] = []
+    loads: list[Fraction] = []
     where: dict[int, int] = {}
-    with exact_arithmetic():
-        for i in line.ranked:
-            earliest = max((where[p] for p in line.follows[i]), default=0)
-            fit = next((s for s in range(earliest, len(stations)) if loads[s] + line.allowed[i] <= target), None)
-            if fit is None:
-                stations.append([])
-                loads.append(Decimal(0))
-                fit = len(stations) - 1
-            stations[fit].append(i)
-            loads[fit] += line.allowed[i]
-            where[i] = fit
+    for i in line.ranked:
+        earliest = max((where[p] for p in line.follows[i]), default=0)
+        fit = next((s for s in range(earliest, len(stations)) if loads[s] + line.allowed[i] <= target), None)
+        if fit is None:
+            stations.append([])
+            loads.append(Fraction(0))
+            fit = len(stations) - 1
+        stations[fit].append(i)
+        loads[fit] += line.allowed[i]
+        where[i] = fit
     return stations
 
 
 def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], stations: list[list[int]],
             moved: dict[str, Any] | None, skill: Skill, actual: dict[str, Any] | None) -> dict[str, Any]:
-    target = exact(scenario["target_cycle_min"])
+    target = Fraction(exact(scenario["target_cycle_min"]))
     ops = line.operations
     stations = [sorted(members, key=line.rank.__getitem__) for members in stations]
-    staffed = staff(skill, stations, ops, line.allowed, target, scenario, line.per_piece)
-    labour = labour_content([Fraction(line.allowed[i]) for i in line.per_piece],
-                            [ops[i].get("crew_size", 1) for i in line.per_piece])
+    staffed = staff(skill, stations, ops, line.allowed, line.run, target, scenario, line.steps)
+    labour = labour_content([line.allowed[i] for i in line.steps], [ops[i].get("crew_size", 1) for i in line.steps])
     shown, flags, timed = [], [], []
     for number, (members, crew) in enumerate(zip(stations, staffed["stations"], strict=True), start=1):
         timed.append({"number": number, "operators": [t["name"] for t in crew["operators"]], "people": crew["people"],
                       "times": crew.pop("_times")})
-        with exact_arithmetic():
-            total = sum((line.allowed[i] for i in members), Decimal(0))
+        total = sum((line.allowed[i] for i in members), Fraction(0))
         shown.append({
             "number": number,
             "op_ids": [ops[i]["op_id"] for i in members],
-            "allowed_min": exact_text(total),
+            "allowed_min": figure(total),
             **crew,
         })
         for i in members:
             if line.allowed[i] > target:
                 flags.append({"reason": "step_longer_than_target", "op_id": ops[i]["op_id"], "station": number,
-                              "allowed_min": exact_text(line.allowed[i])})
+                              "allowed_min": figure(line.allowed[i])})
         if crew["over_target"]:
             flags.append({"reason": "station_past_target", "station": number, "cycle_min": crew["cycle_min"],
                           "over_by_min": crew["over_by_min"]})
@@ -207,17 +208,19 @@ def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], station
             "operation": ops[i]["operation"],
             "kind": ops[i]["kind"],
             "basic_time_min": ops[i]["basic_time_min"],
-            "allowed_min": exact_text(line.allowed[i]),
-            "weight_min": exact_text(line.weight[i]),
+            "time_basis": ops[i]["time_basis"],
+            # Per piece: a step per bundle's share of its bundle's allowed minutes, which bundle_allowed_min gives.
+            "allowed_min": figure(line.allowed[i]),
+            "bundle_allowed_min": exact_text(line.basis[i]) if line.per_bundle[i] else None,
+            "weight_min": figure(line.weight[i]),
             "rank": line.rank[i],
             "crew_size": ops[i].get("crew_size", 1),
             "machine_tool": ops[i].get("machine_tool"),
-            "machine_run_min": exact_text(exact(ops[i].get("machine_run_min", 0))),
+            "machine_run_min": figure(line.run[i]),
         } for i in line.ranked],
+        "bundle_pieces": line.bundle,
         "stations": shown,
         "flags": flags,
-        "left_out": [{"op_id": ops[i]["op_id"], "operation": ops[i]["operation"], "reason": "per_bundle"}
-                     for i in line.left_out],
         "moved": moved,
         "people_total": staffed["people_total"],
         "machines": staffed["machines"],
@@ -266,10 +269,10 @@ def propose(body: Any, file_text: Any) -> dict[str, Any]:
     body = _body(body, ("sequence", "scenario"))
     scenario = takt(body["scenario"])
     data = read_sequence(file_text(body["sequence"]["key"], body["sequence"]["version"]))
-    line = _Line(data)
+    line = _Line(data, scenario["inputs"]["bundle_pieces"])
     skill = _skill(body, line)
     actual = _actual(body)
-    stations = _propose(line, exact(scenario["target_cycle_min"]))
+    stations = _propose(line, Fraction(exact(scenario["target_cycle_min"])))
     renumber(skill, None, len(stations))
     return _answer(data, line, scenario, stations, None, skill, actual)
 
@@ -279,7 +282,7 @@ def restation(body: Any, file_text: Any) -> dict[str, Any]:
     body = _body(body, ("sequence", "scenario", "stations"))
     scenario = takt(body["scenario"])
     data = read_sequence(file_text(body["sequence"]["key"], body["sequence"]["version"]))
-    line = _Line(data)
+    line = _Line(data, scenario["inputs"]["bundle_pieces"])
     stations = _stations(body["stations"], line)
     skill = _skill(body, line)
     actual = _actual(body)
@@ -296,7 +299,7 @@ def restation(body: Any, file_text: Any) -> dict[str, Any]:
 
 
 def _stations(raw: Any, line: _Line) -> list[list[int]]:
-    """The stations as the page sent them: every per-piece step exactly once, no station empty."""
+    """The stations as the page sent them: every step exactly once, no station empty."""
     ops = line.operations
     if not isinstance(raw, list) or not all(isinstance(s, list) and s for s in raw) or len(raw) > len(line.ranked):
         raise BadRequest(["stations: must be a list of stations, each a list of at least one step id"])
@@ -309,8 +312,6 @@ def _stations(raw: Any, line: _Line) -> list[list[int]]:
             i = line.index.get(name) if isinstance(name, str) else None
             if i is None:
                 errors.append(f"stations: {str(name)[:64]!r} is not a step of this sequence")
-            elif i not in line.rank:
-                errors.append(f"stations: {name} is a step whose time basis is per bundle, which is left out of the balance")
             elif i in seen:
                 errors.append(f"stations: {name} is in more than one place")
             else:
@@ -350,7 +351,7 @@ def _move(raw: Any, line: _Line, stations: list[list[int]]) -> tuple[list[list[i
     if not isinstance(raw, dict) or not isinstance(raw.get("op_id"), str) or not _whole(raw.get("to")):
         raise BadRequest(["move: must name a step (op_id) and a station number (to)"])
     i = line.index.get(raw["op_id"])
-    if i is None or i not in line.rank:
+    if i is None:
         raise BadRequest([f"move: {raw['op_id'][:64]!r} is not a step in the stations"])
     to = raw["to"]
     if not 1 <= to <= len(stations) + 1:

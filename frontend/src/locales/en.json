@@ -87,7 +87,9 @@
       "manual": "Manual",
       "machine_held": "Machine",
       "bundle_handling": "Bundle handling"
-    }
+    },
+    "addModel": "Plan as another model",
+    "addModelNamed": "Plan {name}, version {n}, as another model on this scenario"
   },
   "takt": {
     "heading": "Takt and target line",
@@ -97,7 +99,9 @@
       "breaks_min": "Breaks, min",
       "downtime_min": "Planned downtime, min",
       "demand_pieces": "Demand, pieces",
-      "efficiency_pct": "Planned efficiency, %"
+      "efficiency_pct": "Planned efficiency, %",
+      "bundle_pieces": "Bundle size, pieces",
+      "packout_pieces": "Pack-out quantity, pieces"
     },
     "efficiencyLabel": "Planned efficiency, % (line losses beyond PFD)",
     "efficiencyHelp": "85% unless you change it. PFD: the personal, fatigue and machine-delay allowances, already inside each step's SAM.",
@@ -121,8 +125,10 @@
       "efficiencyNotPositive": "{input}: must be more than 0, because at 0 or less the target line would sit at or below 0 min, with no line to size people to.",
       "too_large": "{input}: must be under {limit}, because a larger figure cannot keep its two decimals.",
       "tooLarge": {
-        "takt_min": "Takt comes out at {limit} min or more, too large to keep its two decimals, so check the demand."
-      }
+        "takt_min": "Takt comes out at {limit} min or more, too large to keep its two decimals, so check the demand.",
+        "pitch_min": "Pitch comes out at {limit} min or more, too large to keep its two decimals, so check the pack-out quantity."
+      },
+      "not_whole": "{input}: must be a whole number of pieces."
     },
     "chart": {
       "takt": "Takt {value} min",
@@ -144,8 +150,13 @@
       "taktStep": "Takt",
       "efficiencyStep": "Planned efficiency as a decimal",
       "targetStep": "Target cycle line",
-      "pfdNote": "Planned efficiency is kept apart from the personal, fatigue and machine-delay (PFD) allowances. Those are already inside each step's SAM, applied once as × (1 + allowance), so they are not applied here and no loss is counted twice. Takt itself carries no efficiency."
-    }
+      "pfdNote": "Planned efficiency is kept apart from the personal, fatigue and machine-delay (PFD) allowances. Those are already inside each step's SAM, applied once as × (1 + allowance), so they are not applied here and no loss is counted twice. Takt itself carries no efficiency.",
+      "pitch": "Pitch, min",
+      "pitchStep": "Pitch"
+    },
+    "bundleHelp": "The pieces in a bundle, 12 unless you change it: a step timed per bundle is spread over them.",
+    "packoutHelp": "The pieces in one container. No default: pitch shows once you enter it.",
+    "pitch": "Pitch {value} min: the time to make one container of {n} pieces, takt × pack-out quantity."
   },
   "balance": {
     "heading": "Stations",
@@ -158,12 +169,13 @@
     "stationTotal": "Station {n}: {value} min",
     "pastTarget": "Past the target line",
     "newStation": "A new station",
-    "allowedCol": "Allowed min",
+    "allowedCol": "Allowed min per piece",
     "weightCol": "Positional weight, min",
     "flagged": "Flagged:",
     "flag": {
       "station_past_target": "Station {n} is at {value} min, past the target cycle line at {target} min by {over} min.",
-      "step_longer_than_target": "{step} alone takes {value} min, longer than the target cycle of {target} min, so it has station {n} to itself."
+      "step_longer_than_target": "{step} alone takes {value} min, longer than the target cycle of {target} min, so it has station {n} to itself.",
+      "step_longer_than_target_shared": "{step} alone takes {value} min, longer than the target cycle of {target} min, in station {n}, which holds other steps too."
     },
     "moveHeading": "Move a step by keyboard or screen reader",
     "moveFormHelp": "The same move as on the chart, made from a form, since the chart can't be reached by keyboard.",
@@ -178,7 +190,6 @@
       "predecessor_later": "{step} cannot go to station {to}: it must follow {other}, which is in station {at}.",
       "follower_earlier": "{step} cannot go to station {to}: {other}, which must follow it, is in station {at}."
     },
-    "leftOut": "Left out, because their time basis is per bundle, until bundles are spread over their pieces: {steps}.",
     "chart": {
       "layer": "Step {n} of each station",
       "newStation": "New station",
@@ -188,6 +199,23 @@
       "aria": "Stacked chart: {count} stations, each bar a station's cycle with its steps stacked, with takt at {takt} min and the target cycle line at {target} min.",
       "keyBars": "Each bar is a station's cycle, its steps stacked at their part of it (with one operator, their minutes for that operator); a red bar is past the target line",
       "keyTarget": "Solid line: target cycle, {value} min"
+    },
+    "perBundle": "{value} per bundle ÷ {n} pieces",
+    "waitingAt": "Waits {value} min per piece",
+    "bundleSize": "Steps per bundle are spread over a bundle of {n} pieces (set beside the scenario).",
+    "math": {
+      "heading": "The math: bundles and waiting",
+      "shareStep": "Steps per bundle, spread over the bundle",
+      "shareResult": "{count} step(s) per bundle",
+      "perBundle": "Allowed minutes per bundle, {step}",
+      "share": "Allowed minutes per piece, {step}",
+      "bundle": "Bundle size, pieces",
+      "waitingStep": "Waiting at each station",
+      "waitingResult": "slowest station {n}, {value} min",
+      "slowest": "Slowest station's cycle, min",
+      "cycle": "Station {n} cycle, min",
+      "waiting": "Waiting per piece, station {n}, min",
+      "rule": "A share whose division does not end is shown rounded half up to 2 decimals; the balance works with the exact share."
     }
   },
   "staffing": {
@@ -446,7 +474,7 @@
       "stations": {
         "title": "Stations and hand moves",
         "body": {
-          "allowed": "Each step's allowed minutes come from the file's basic minutes and settings, exactly, never rounded: a machine step adds personal and fatigue plus machine delay, any other step personal and fatigue only. Steps whose time basis is per bundle are left out until bundles are spread over their pieces.",
+          "allowed": "Allowed minutes come from the file's basic minutes and settings: a machine step adds personal and fatigue plus machine delay, other steps personal and fatigue only. Shown exactly, a bundle step's minutes per bundle too; its share per piece rounds half up to 2 places from the exact value.",
           "method": "Stations are proposed by ranked positional weight. Heaviest first, each step goes to the first station not before its predecessors' that stays within the target cycle; if none does, a new station opens. A step longer than the target cycle gets a station of its own, flagged.",
           "moves": "On the chart, click a step, then another station's bar or New station; Escape or a second click clears it. The form below does it by keyboard. A move putting a step before one it must follow is refused, naming both; one past the target line is made and flagged. A changed scenario keeps your stations. Balances are not saved."
         },
@@ -459,7 +487,7 @@
         "examples": {
           "propose": {
             "given": "The shared example file format/examples/valid/product-2-v1-shared-predecessor.json (personal and fatigue 15%, machine delay 5%); shift 60 min, breaks 0 min, planned downtime 0 min, demand 60 pieces, planned efficiency 80%",
-            "result": "target cycle 0.80 min; allowed S10 0.23, S20 0.6, S25 0.18; weight S10 1.01, S20 0.6, S25 0.18; station 1: S10, S25, 0.41 min; station 2: S20, 0.6 min; left out: S30",
+            "result": "target cycle 0.80 min; allowed S10 0.23, S20 0.6, S25 0.18, S30 0.115; weight S10 1.125, S20 0.715, S25 0.295, S30 0.115; station 1: S10, S25, 0.41 min; station 2: S20, S30, 0.715 min",
             "source": "Supriyono, Suryanto, Hendra and Efendi (2020), “Line Balancing Analysis by Used Rank Positional Weight (RPW)”, SINTEK 14(2), p. 124, https://jurnal.umj.ac.id/index.php/sintek/article/download/7598/5104; Kayar and Akyalçın (2014), Fibres & Textiles in Eastern Europe 22, 6(108), p. 12, https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f3f5399d-46ba-4903-98ba-a8e59a91fd90/c/FTEE_108_8.pdf; both retrieved 2026-12-10. Allowed minutes: the Sequence builder's rule, the owner's decision of 2026-12-25"
           },
           "flagged": {
@@ -569,7 +597,69 @@
             "source": "Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf, retrieved 2026-12-10: 1380 × 5.5 ÷ (23 × 10 × 60) = 55%"
           }
         }
+      },
+      "bundles": {
+        "title": "Bundles and waiting",
+        "body": {
+          "share": "A step whose time basis is per bundle (bundle handling, timed once per bundle) joins the balance with its share per piece: its allowed minutes per bundle, worked out as for any step, divided by the bundle size. The bundle size sits beside the scenario, 12 pieces unless changed, a whole number above 0. A smaller bundle costs more per piece. Its machine run time, if any, is spread the same way.",
+          "waiting": "Each station waits, per piece, the slowest station's cycle less its own: the imbalance, shown beside the station. The slowest station waits 0. With operators in parallel, the station's cycle is its time per line piece, so “Waits X min per piece” is the station's wait per line piece, not each operator's idle time.",
+          "shown": "A share whose division does not end shows rounded half up to 2 decimals; the balance works with the exact share."
+        },
+        "formulas": {
+          "share": "Allowed minutes per piece, bundle step = ((Allowed minutes per bundle) ÷ (Bundle size, pieces))",
+          "waiting": "Waiting per piece, station, min = ((Slowest station's cycle, min) − (Station's cycle, min))"
+        },
+        "examples": {
+          "twelve": {
+            "given": "A step per bundle of 1.2 basic min, personal and fatigue 15%, bundle size 12 pieces",
+            "result": "allowed 1.38 min per bundle; 0.115 min per piece",
+            "source": "The owner's bundle decision of 2026-12-25 (this app's SPEC, scenario S5 and its known answer: 1.20 × 1.15 ÷ 12 = 0.115); the bundle size of 12: SPEC decision D4"
+          },
+          "six": {
+            "given": "A step per bundle of 1.2 basic min, personal and fatigue 15%, bundle size 6 pieces",
+            "result": "allowed 1.38 min per bundle; 0.23 min per piece",
+            "source": "Worked from the same rule, not a published answer: smaller lots cost more per piece (this app's SPEC, scenario S5)"
+          },
+          "waiting": {
+            "given": "The stations of example 1 in Stations and hand moves (bundle size 12 pieces)",
+            "result": "station 1 waits 0.305 min; station 2 waits 0 min",
+            "source": "This app's SPEC, scenario S5: imbalance shows as waiting; the stations as worked in Stations and hand moves"
+          }
+        }
+      },
+      "models": {
+        "title": "Each model, and pitch",
+        "body": {
+          "models": "Plan as another model, on a loaded sequence's row, adds it to the open sequence's scenario. Each model is balanced on its own, one after another on the page: its own stations, hand moves, chart, people and capacity. A station past the target line is listed for its model above the models; stations are never averaged across models, so one model's overload is never hidden.",
+          "pitch": "Pitch is takt × pack-out quantity, the pieces in one container: the time to make one container. The pack-out quantity starts blank, with no default, and pitch shows with the takt only once it is entered, a whole number above 0."
+        },
+        "formulas": {
+          "pitch": "Pitch, min = ((Takt, min) × (Pack-out quantity, pieces))"
+        },
+        "examples": {
+          "overload": {
+            "given": "Shift 60 min, breaks 0 min, planned downtime 0 min, demand 60 pieces, planned efficiency 80%; model 1: steps in a row of 0.9 and 0.5 allowed min; model 2: steps in a row of 0.6 and 0.6 allowed min",
+            "result": "model 1: station 1 past the target line by 0.1 min; model 2: no station past the target line",
+            "source": "This app's SPEC, scenario S4 and AC5: each model is balanced on its own, and one model's overload is shown, never averaged away"
+          },
+          "lexicon": {
+            "given": "Shift 60 min, breaks 0 min, planned downtime 0 min, demand 60 pieces, planned efficiency 85%, pack-out 20 pieces",
+            "result": "takt 1.00 min; pitch 20.00 min",
+            "source": "Lean Enterprise Institute, Lean Lexicon, “Pitch”, https://www.lean.org/lexicon-terms/pitch/, retrieved 2026-12-10: “takt time x pack-out quantity = pitch”, 1 minute × 20 pieces = 20 minutes"
+          }
+        }
       }
     }
+  },
+  "models": {
+    "heading": "Models on this scenario",
+    "help": "Each model is balanced on its own, with its own stations, chart and capacity. A station past the target line is listed for its model, never averaged with another model.",
+    "model": "Model: {name}, version {n}",
+    "remove": "Remove this model",
+    "removeNamed": "Remove {name}, version {n}, from this scenario",
+    "over": "{name}, version {n}, past the target line: {stations}.",
+    "station": "station {n}",
+    "within": "{name}, version {n}: no station past the target line.",
+    "notYet": "{name}, version {n}: not balanced yet."
   }
 }
