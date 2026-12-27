@@ -58,8 +58,61 @@ export interface TaktResult {
   decimals: { available_min: number, takt_min: number, efficiency: number, target_cycle_min: number }
 }
 
+/** A sequence and version to balance, as the list and the open sequence name it. */
+export interface SequenceRef {
+  key: string
+  version: number
+}
+
+/** One per-piece step of a balance, in rank order (heaviest positional weight first). */
+export interface BalanceStep {
+  op_id: string
+  step: number
+  operation: string
+  kind: Operation['kind']
+  basic_time_min: number
+  /** Exact decimal text from the backend (backend/app/allowances.py): every digit, no trailing zeros, no exponent. */
+  allowed_min: string
+  weight_min: string
+  rank: number
+}
+
+export interface BalanceStation {
+  number: number
+  op_ids: string[]
+  allowed_min: string
+  over_target: boolean
+  over_by_min: string
+}
+
+export type BalanceFlag =
+  | { reason: 'step_longer_than_target', op_id: string, station: number, allowed_min: string }
+  | { reason: 'station_past_target', station: number, allowed_min: string, over_by_min: string }
+
+/** Stations by ranked positional weight (backend/app/balance.py), worked out by the backend, in minutes. */
+export interface Balance {
+  sequence: SequenceRef
+  takt: TaktResult
+  settings: { personal_fatigue_percent: number, machine_delay_percent: number }
+  steps: BalanceStep[]
+  stations: BalanceStation[]
+  flags: BalanceFlag[]
+  left_out: { op_id: string, operation: string, reason: 'per_bundle' }[]
+  moved: { op_id: string, from: number, to: number } | null
+}
+
+/** A hand move the backend refused: it would put a step in an earlier station than one it must follow. */
+export interface MoveProblem {
+  reason: 'predecessor_later' | 'follower_earlier'
+  op_id: string
+  station: number
+  other: string
+  other_station: number
+  to: number
+}
+
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = []) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = []) {
     super(messages.join('; '))
   }
 }
@@ -76,7 +129,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
         : Array.isArray(body?.detail)
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
-    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [])
+    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [], Array.isArray(body?.move_refused) ? body.move_refused : [])
   }
   return body as T
 }
@@ -98,4 +151,18 @@ export const api = {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(inputs),
   }),
+  // Stations proposed for a loaded sequence against its scenario. Worked out and answered, never kept.
+  balance: (sequence: SequenceRef, scenario: TaktInputs) => call<Balance>('/api/balance', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sequence, scenario }),
+  }),
+  // The page's stations worked out again, after one hand move when `move` is given (`to` one past the last station
+  // makes a new one). A refused move comes back as ApiError, its problems in `moveRefused`.
+  restation: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], move?: { op_id: string, to: number }) =>
+    call<Balance>('/api/balance/stations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sequence, scenario, stations, ...(move ? { move } : {}) }),
+    }),
 }

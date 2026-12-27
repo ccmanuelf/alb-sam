@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.balance import BadRequest, MoveRefused, propose, restation
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.storage import Conflict, NotFound, Storage
 from app.takt import Refused, takt
@@ -19,7 +20,11 @@ DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "alb-sam.db"
 
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
+    # app sees may leave the machine (SPEC › Where data goes).
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
+                  telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
+                             "auto_configure": False})
     storage = Storage(db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
 
     @app.exception_handler(SequenceFileError)
@@ -69,6 +74,36 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         except ValueError:
             body = None
         return takt(body)
+
+    async def balance_body(request: Request) -> Any:
+        try:
+            return await request.json()
+        except ValueError:
+            return None
+
+    def stored(key: str, version: int) -> str:
+        try:
+            return storage.file(key, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/balance")
+    async def balance(request: Request) -> dict[str, Any]:
+        # Stations proposed for a loaded sequence against its scenario's target cycle. Nothing is kept.
+        return propose(await balance_body(request), stored)
+
+    @app.post("/api/balance/stations")
+    async def balance_stations(request: Request) -> dict[str, Any]:
+        # The page's current stations worked out again, after a hand move when the request carries one. Nothing is kept.
+        return restation(await balance_body(request), stored)
+
+    @app.exception_handler(BadRequest)
+    def balance_refused(_request: Any, exc: BadRequest) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(MoveRefused)
+    def move_refused(_request: Any, exc: MoveRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"move_refused": exc.problems})
 
     @app.exception_handler(Refused)
     def scenario_refused(_request: Any, exc: Refused) -> JSONResponse:

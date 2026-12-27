@@ -8,24 +8,32 @@ For an opened sequence, a scenario of shift, breaks, planned downtime, demand an
 changed, the line losses beyond the personal, fatigue and delay allowances) gives takt (available time ÷ demand) and the
 target cycle line (takt × planned efficiency), on a chart that shades the band between them as planned losses, not
 spare time, with the math shown step by step. A scenario with no available time or no demand is refused before any
-division, naming the input, and a blank is never read as 0. Scenarios are not saved. Stations and the balance come
-next.
+division, naming the input, and a blank is never read as 0. Scenarios are not saved. Against that target cycle line,
+stations are proposed by the ranked positional weight method, from each step's allowed minutes worked out from the
+file (basic minutes plus the personal and fatigue allowance, and the machine delay allowance for a machine step), on a
+stacked chart with takt and the target line and a list of stations with their steps and totals. A step can be moved by
+hand to another station or a new one, on the chart itself or with a form for the keyboard: a move that would put a step
+before one it must follow is refused, naming both steps, and one that takes a station past the target line is made and
+flagged. Steps whose time basis is per bundle are left out for now, with a note, and balances are not saved. People,
+machines and capacity come next.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
-The [Sequence builder](https://github.com/ccmanuelf/sequence-builder) owns the sequence file format. This
-repository keeps an exact copy of it:
+The [Sequence builder](https://github.com/ccmanuelf/sequence-builder) owns the sequence file format and the allowance
+rule. This repository keeps an exact copy of them:
 
 - `format/` holds the schema and the example files, the same files as the Sequence builder's.
 - `backend/app/sequence_file.py` reads and checks a file, the same code as the Sequence builder's.
+- `backend/app/allowances.py` works out each step's allowed minutes, exactly, the same code as the Sequence
+  builder's, so a step gives the same allowed minutes in both apps.
 - `format/CHECKSUMS.sha256` lists those files. A test checks the files against the list, and in CI a second
   test checks the list against the Sequence builder's list on its `main` branch.
 
-To take a format change, copy `format/` (with its `CHECKSUMS.sha256`) and `backend/app/sequence_file.py` from
-the Sequence builder, and copy its `backend/tests/test_sequence_file.py` too, keeping this repository's two
-assertion messages that point to the Sequence builder. The values in `format/examples/` are made up to show the
+To take a change, copy `format/` (with its `CHECKSUMS.sha256`), `backend/app/sequence_file.py` and
+`backend/app/allowances.py` from the Sequence builder, and copy its `backend/tests/test_sequence_file.py` too, keeping
+this repository's two assertion messages that point to the Sequence builder. The values in `format/examples/` are made up to show the
 format; none of them was measured.
 
 ## Install, run and test
@@ -83,5 +91,14 @@ eficiencia planeada (85% salvo que se cambie: las pérdidas de línea más allá
 por demoras) da el takt (tiempo disponible ÷ demanda) y la línea del ciclo objetivo (takt × eficiencia planeada), en una
 gráfica que sombrea la franja entre ambos como pérdidas planeadas, no tiempo de sobra, con el cálculo paso a paso. Un
 escenario sin tiempo disponible o sin demanda se rechaza antes de cualquier división, nombrando el dato, y un campo
-vacío nunca se toma como 0. Los escenarios no se guardan. Las estaciones y el balanceo llegan después. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+vacío nunca se toma como 0. Los escenarios no se guardan. Frente a esa línea del ciclo objetivo se proponen estaciones
+por el método de peso posicional ordenado, con los minutos permitidos de cada paso calculados a partir del archivo
+(minutos básicos más la tolerancia personal y por fatiga, y la de demoras de máquina en un paso de máquina), exactos y
+con el mismo código del Sequence builder (`backend/app/allowances.py`, copia exacta revisada por la misma prueba), en una
+gráfica apilada con el takt y la línea objetivo y una lista de estaciones con sus pasos y totales. Un paso puede moverse
+a mano a otra estación o a una nueva, en la gráfica misma o con un formulario para el teclado: un movimiento que pondría
+un paso antes de uno que debe ir primero se rechaza, nombrando ambos pasos, y uno que lleva una estación más allá de la
+línea objetivo se hace y se señala. Los pasos cuya base de tiempo es por bulto quedan fuera por ahora, con una nota, y
+los balanceos no se guardan. Las personas, las máquinas y la capacidad llegan
+después. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

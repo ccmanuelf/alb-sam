@@ -50,6 +50,8 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
     app = create_app(site, db_path=tmp_path / "routes.db")
     routes = sorted((route.path, sorted(route.methods)) for route in app.routes if isinstance(route, APIRoute))
     assert routes == [
+        ("/api/balance", ["POST"]),
+        ("/api/balance/stations", ["POST"]),
         ("/api/health", ["GET"]),
         ("/api/sequences", ["GET"]),
         ("/api/sequences", ["POST"]),

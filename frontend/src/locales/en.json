@@ -147,6 +147,49 @@
       "pfdNote": "Planned efficiency is kept apart from the personal, fatigue and machine-delay (PFD) allowances. Those are already inside each step's SAM, applied once as × (1 + allowance), so they are not applied here and no loss is counted twice. Takt itself carries no efficiency."
     }
   },
+  "balance": {
+    "heading": "Stations",
+    "help": "Stations proposed by ranked positional weight against the target cycle line above. Move steps by hand on the chart, or with the form below it; every move is checked by the backend. Nothing here is saved.",
+    "waiting": "Stations are balanced against a takt scenario: set one above first.",
+    "propose": "Propose stations",
+    "again": "Propose again",
+    "settings": "Allowed minutes from the file: basic minutes plus {pf}% personal and fatigue, and for machine steps {md}% machine delay too.",
+    "station": "Station {n}",
+    "stationTotal": "Station {n}: {value} min",
+    "pastTarget": "Past the target line",
+    "newStation": "A new station",
+    "allowedCol": "Allowed min",
+    "weightCol": "Positional weight, min",
+    "flagged": "Flagged:",
+    "flag": {
+      "station_past_target": "Station {n} is at {value} min, past the target cycle line at {target} min by {over} min.",
+      "step_longer_than_target": "{step} alone takes {value} min, longer than the target cycle of {target} min, so it has station {n} to itself."
+    },
+    "moveHeading": "Move a step by keyboard or screen reader",
+    "moveFormHelp": "The same move as on the chart, made from a form, since the chart can't be reached by keyboard.",
+    "moveStep": "Step",
+    "moveTo": "To",
+    "choose": "Choose…",
+    "stepOption": "{step} · {operation} (station {n})",
+    "moveButton": "Move",
+    "moved": "{step} moved to station {to}.",
+    "refused": "That move was not made:",
+    "refusal": {
+      "predecessor_later": "{step} cannot go to station {to}: it must follow {other}, which is in station {at}.",
+      "follower_earlier": "{step} cannot go to station {to}: {other}, which must follow it, is in station {at}."
+    },
+    "leftOut": "Left out, because their time basis is per bundle, until bundles are spread over their pieces: {steps}.",
+    "chart": {
+      "layer": "Step {n} of each station",
+      "newStation": "New station",
+      "howToMove": "To move a step on the chart, click its segment, then another station's bar or New station.",
+      "selected": "{step} selected, in station {n}: click another station's bar, or New station, to move it there. Escape, or a click on it again, clears the selection.",
+      "axis": "Allowed minutes per piece",
+      "aria": "Stacked chart: {count} stations, each bar its steps' allowed minutes, with takt at {takt} min and the target cycle line at {target} min.",
+      "keyBars": "Each bar is a station, its steps stacked; a red bar is past the target line",
+      "keyTarget": "Solid line: target cycle, {value} min"
+    }
+  },
   "guide": {
     "open": "Guide",
     "heading": "User Guide",
@@ -179,7 +222,7 @@
         "body": {
           "inputs": "Breaks are the regular ones. Planned efficiency is line losses beyond PFD, 85% by default.",
           "rounding": "Each result is carried rounded as shown, minutes to 2 decimals.",
-          "pfd": "Takt carries no efficiency. PFD allowances (personal, fatigue, machine delay) are already in each step's SAM, and planned efficiency counts only losses beyond them, never as ÷ 0.85: no loss counts twice. People will be sized to the target line once stations and the balance arrive; the shaded band to takt is planned losses, not spare time.",
+          "pfd": "Takt carries no efficiency. PFD allowances (personal, fatigue, machine delay) are already in each step's SAM, and planned efficiency counts only losses beyond them, never as ÷ 0.85: no loss counts twice. Stations are balanced against the target line; the shaded band to takt is planned losses, not spare time.",
           "refused": "Inputs are checked before any division. Refused, naming the input: blank (never read as 0) or not a number; breaks or downtime below 0; shift or demand 0 or less; efficiency 0 or less, or over 100; no available time; an input or takt too large to keep two decimals; takt or target cycle too small to show at two decimals. Scenarios are not saved."
         },
         "formulas": {
@@ -208,6 +251,37 @@
             "given": "Shift 480 min, breaks 40 min, planned downtime 0 min, demand 0 pieces, planned efficiency 85%",
             "result": "refused before any division, naming demand",
             "source": "This app's SPEC, scenario S9"
+          }
+        }
+      },
+      "stations": {
+        "title": "Stations and hand moves",
+        "body": {
+          "allowed": "Each step's allowed minutes come from the file's basic minutes and settings, exactly, never rounded: a machine step adds personal and fatigue plus machine delay, any other step personal and fatigue only. Steps whose time basis is per bundle are left out until bundles are spread over their pieces.",
+          "method": "Stations are proposed by ranked positional weight. Heaviest first, each step goes to the first station not before its predecessors' that stays within the target cycle; if none does, a new station opens. A step longer than the target cycle gets a station of its own, flagged.",
+          "moves": "On the chart, click a step, then another station's bar or New station; Escape or a second click clears it. The form below does it by keyboard. A move putting a step before one it must follow is refused, naming both; one past the target line is made and flagged. A changed scenario keeps your stations. Balances are not saved."
+        },
+        "formulas": {
+          "machine": "Allowed minutes, machine step = ((Basic minutes) × ((1) + (((Personal and fatigue, %) + (Machine delay, %)) ÷ (100))))",
+          "other": "Allowed minutes, other step = ((Basic minutes) × ((1) + ((Personal and fatigue, %) ÷ (100))))",
+          "weight": "Positional weight, min = ((Allowed minutes of the step) + (Allowed minutes of every step that follows it))",
+          "station": "Station, min = (sum of (Allowed minutes of each step in the station))"
+        },
+        "examples": {
+          "propose": {
+            "given": "The shared example file format/examples/valid/product-2-v1-shared-predecessor.json (personal and fatigue 15%, machine delay 5%); shift 60 min, breaks 0 min, planned downtime 0 min, demand 60 pieces, planned efficiency 80%",
+            "result": "target cycle 0.80 min; allowed S10 0.23, S20 0.6, S25 0.18; weight S10 1.01, S20 0.6, S25 0.18; station 1: S10, S25, 0.41 min; station 2: S20, 0.6 min; left out: S30",
+            "source": "Supriyono, Suryanto, Hendra and Efendi (2020), “Line Balancing Analysis by Used Rank Positional Weight (RPW)”, SINTEK 14(2), p. 124, https://jurnal.umj.ac.id/index.php/sintek/article/download/7598/5104; Kayar and Akyalçın (2014), Fibres & Textiles in Eastern Europe 22, 6(108), p. 12, https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f3f5399d-46ba-4903-98ba-a8e59a91fd90/c/FTEE_108_8.pdf; both retrieved 2026-12-10. Allowed minutes: the Sequence builder's rule, the owner's decision of 2026-12-25"
+          },
+          "flagged": {
+            "given": "The stations of example 1; move S20 to station 1",
+            "result": "made and flagged past the target line: station 1: S10, S20, S25, 1.01 min",
+            "source": "This app's SPEC, scenario S3; the method as in example 1"
+          },
+          "refused": {
+            "given": "The stations of example 1; move S10 to station 2",
+            "result": "refused: S25, in station 1, must follow S10",
+            "source": "This app's SPEC, scenario S3 and AC3"
           }
         }
       }

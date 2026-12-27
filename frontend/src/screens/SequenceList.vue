@@ -1,19 +1,26 @@
 <script setup lang="ts">
-import type { SequenceFile, SequenceRow } from '@/lib/api'
+import type { SequenceFile, SequenceRow, TaktInputs } from '@/lib/api'
 import { IconFileUpload, IconFolderOpen } from '@tabler/icons-vue'
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { api, ApiError } from '@/lib/api'
+import StationBalance from '@/screens/StationBalance.vue'
 import TaktScenario from '@/screens/TaktScenario.vue'
 
 // The front door so far: load a sequence file saved by the Sequence builder, see every loaded one, open one, read
-// only, and set takt and the target line for it. ALB-SAM never edits a sequence. A file that fails the format v1
+// only, set takt and the target line for it, and balance it into stations. ALB-SAM never edits a sequence. A file that fails the format v1
 // reader is refused, with one line for each problem, each naming the step at fault (SPEC S9, AC1).
 const { t, locale } = useI18n()
 
 const rows = ref<SequenceRow[] | null>(null)
 const shown = ref<SequenceFile | null>(null)
+// The open sequence's scenario as the backend accepted it, for its stations; null until then.
+const scenario = ref<TaktInputs | null>(null)
+// Another sequence or version starts its scenario fresh (TaktScenario is keyed to it), so its stations wait for it.
+watch(() => shown.value && `${shown.value.sequence.key}-${shown.value.sequence.version}`, () => {
+  scenario.value = null
+})
 const refusal = ref<string[]>([])
 const refusedName = ref('')
 const loadedNote = ref('')
@@ -150,7 +157,13 @@ onMounted(list)
     </section>
 
     <!-- Keyed to the opened sequence and version, so opening another one starts its scenario fresh. -->
-    <TaktScenario v-if="shown" :key="`${shown.sequence.key}-${shown.sequence.version}`" />
+    <TaktScenario v-if="shown" :key="`${shown.sequence.key}-${shown.sequence.version}`" @worked="scenario = $event" />
+    <StationBalance
+      v-if="shown"
+      :key="`balance-${shown.sequence.key}-${shown.sequence.version}`"
+      :sequence="{ key: shown.sequence.key, version: shown.sequence.version }"
+      :scenario="scenario"
+    />
   </div>
 </template>
 
