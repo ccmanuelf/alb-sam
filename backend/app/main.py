@@ -1,20 +1,64 @@
-"""The starter's backend: one route, and the built frontend served as static files."""
+"""The backend: the sequence API, and the built frontend served as static files."""
 
+import os
 from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
+from app.storage import Conflict, NotFound, Storage
+
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+# The database file. ALB_SAM_DB moves it, as the browser tests do to start from an empty one.
+DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "alb-sam.db"
 
 
-def create_app(frontend_dist: Path = FRONTEND_DIST) -> FastAPI:
+def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    storage = Storage(db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
+
+    @app.exception_handler(SequenceFileError)
+    def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/sequences")
+    def sequences() -> list[dict[str, Any]]:
+        return storage.sequences()
+
+    @app.post("/api/sequences")
+    async def load(request: Request) -> JSONResponse:
+        # The body is the file's text, as the page read it from the chosen file. It is read up to one byte past the
+        # reader's limit, so a larger body is refused without being held whole.
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FILE_BYTES:
+                raise SequenceFileError([f"file: larger than {MAX_FILE_BYTES // (1024 * 1024)} MB"])
+        try:
+            text = bytes(body).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise SequenceFileError([f"file: not UTF-8 text (byte {exc.start})"]) from exc
+        try:
+            data, new = storage.load(text)
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return JSONResponse(status_code=201 if new else 200, content=data)
+
+    @app.get("/api/sequences/{key}/{version}")
+    def sequence(key: str, version: int) -> Response:
+        try:
+            text = storage.file(key, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Response(content=text, media_type="application/json")
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
