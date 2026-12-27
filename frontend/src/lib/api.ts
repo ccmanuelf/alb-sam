@@ -1,3 +1,6 @@
+import type { Role } from '@/composables/useRole'
+import { canSeeCosts } from '@/composables/useRole'
+
 // The page's one way to the backend. Every function here has a route in backend/app/main.py, and every route but
 // /api/health (the app bar's) has a function here (no orphans). A refusal comes back as ApiError with the backend's
 // own messages, so the page can show each step a check named.
@@ -379,8 +382,96 @@ export interface FrontDoorAnswer {
 export const EXPORT_KINDS = ['csv', 'xlsx', 'pdf'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 
+/** Who is using the app (backend/app/main.py, current_session): in solo mode, the only mode so far, Admin. */
+export interface Session { mode: 'solo' | 'team', role: Role }
+
+/**
+ * Whether this session may see and edit rates and costs (SPEC S7, D5, AC7): a PowerUser or an Admin. The page's one
+ * check, beside the backend's own (backend/app/main.py, may_see_rates), and where team mode's role check goes: the
+ * cost view is not shown at all to any other role.
+ */
+export function maySeeRates(session: Session | null) {
+  return session !== null && canSeeCosts(session.role)
+}
+
+/** One rate of the card: a skill level (a grade's name, or null for no grade) and its cost per hour, exact text. */
+export interface Rate {
+  level: string | null
+  per_hour: string
+}
+
+/** The rate card's latest version (backend/app/costing.py); in the public demo, placeholder rates with no version. */
+export interface RateCard {
+  version: number | null
+  /** The currency as the user typed it; empty until typed. No currency is assumed. */
+  currency: string
+  rates: Rate[]
+  saved_at: string | null
+  /** The public demo's made-up rates, not real figures. */
+  placeholder: boolean
+}
+
+/** A rate card as the page sends it: a blank rate is left out, never read as 0. */
+export interface RateCardRequest {
+  /** The version the page edited, null when none was saved: a save from an older one is refused (409). */
+  base_version: number | null
+  currency: string
+  rates: { level: string | null, per_hour: number | null }[]
+}
+
+/** What the backend refused in a rate card, named, worded by the page. */
+export interface RateCardProblem {
+  input: 'card' | 'currency' | 'level' | 'per_hour'
+  /** The rate's row, from 1; null for the card as a whole or its currency. */
+  index: number | null
+  level: string | null
+  reason: 'malformed' | 'not_text' | 'too_long' | 'blank' | 'repeated' | 'not_a_number' | 'negative' | 'too_large'
+  limit?: number
+}
+
+/** One skill level's post-balance minutes per piece, its rate and its cost per piece (null: no rate for it). */
+export interface CostLevel {
+  level: string | null
+  min: string
+  per_hour: string | null
+  cost_per_piece: string | null
+}
+
+/** One operator's share of the post-balance minutes, by the level each of its steps is worked at. */
+export interface CostOperator {
+  station: number
+  name: string | null
+  /** The people this operator stands for: its station's largest crew. */
+  people: number
+  time_min: string
+  levels: { level: string | null, level_min: string, min: string }[]
+}
+
+/** The cost view (backend/app/costing.py): cost per piece from post-balance minutes and the rate card. */
+export interface Cost {
+  card: RateCard | null
+  volume_pieces: string
+  /** Why no cost is given: no card saved, a level with minutes and no rate, or no station with time to work. */
+  reason: 'no_rate_card' | 'missing_rates' | 'no_station_time' | null
+  missing: (string | null)[]
+  line: { per_hour: string, cycle_min: string, people: number, post_balance_min: string } | null
+  operators: CostOperator[]
+  levels: CostLevel[]
+  cost_per_piece: string | null
+  /** The cost per piece exact: its decimal in full when it ends, else a fraction ("7/75"); the cost for the volume is
+   * worked from it, never from the shown cost per piece. */
+  cost_per_piece_exact: string | null
+  cost_for_volume: string | null
+}
+
+/** A rate card save refused because the card it was edited from is no longer the newest (409). */
+export interface RateCardStale {
+  base_version: number | null
+  newest_version: number
+}
+
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = [], readonly fileRefused: FileProblem[] = []) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = [], readonly fileRefused: FileProblem[] = [], readonly rateCardRefused: RateCardProblem[] = [], readonly rateCardStale: RateCardStale | null = null) {
     super(messages.join('; '))
   }
 }
@@ -398,12 +489,29 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
     const list = (name: string) => (Array.isArray(body?.[name]) ? body[name] : [])
-    throw new ApiError(response.status, messages, list('refused'), list('move_refused'), list('skill_refused'), list('actual_refused'), list('balance_file_refused'))
+    throw new ApiError(response.status, messages, list('refused'), list('move_refused'), list('skill_refused'), list('actual_refused'), list('balance_file_refused'), list('rate_card_refused'), body?.rate_card_stale ?? null)
   }
   return body as T
 }
 
 export const api = {
+  session: () => call<Session>('/api/session'),
+  // The rate card, the cost view's one input of its own (SPEC S7, D5): seen and saved only by a PowerUser or an Admin.
+  rateCard: () => call<{ card: RateCard | null }>('/api/rate-card'),
+  // A changed card is kept as the next version; the same card as the latest keeps none. A refused one comes back as
+  // ApiError, its problems in `rateCardRefused`; one edited from a card that is no longer the newest, in
+  // `rateCardStale`.
+  saveRateCard: (card: RateCardRequest) => call<{ card: RateCard }>('/api/rate-card', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(card),
+  }),
+  // The cost view for the page's stations, operators and grades, worked out again with the rate card; never kept.
+  cost: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], skill: Skill) => call<Cost>('/api/cost', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sequence, scenario, stations, skill }),
+  }),
   sequences: () => call<SequenceRow[]>('/api/sequences'),
   sequence: (key: string, version: number) =>
     call<SequenceFile>(`/api/sequences/${encodeURIComponent(key)}/${version}`),

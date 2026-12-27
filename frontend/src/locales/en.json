@@ -407,6 +407,82 @@
       "rules": "Output comes from the slowest station, never the average; a station's output is the sum over its parallel operators of 60 ÷ each one's time. Labour content is the allowed minutes × crew, summed over the steps. The forecast applies planned efficiency to that output, never to the theoretical output. Every figure is worked from exact values and shown in full, or rounded half up to 2 decimals where its division does not end, so a chain redone by hand from rounded figures can differ in its last place."
     }
   },
+  "cost": {
+    "heading": "Quote cost",
+    "help": "Cost per piece from post-balance minutes and the rate card, for the scenario's demand as the volume. Only a PowerUser or an Admin sees rates and costs. Every figure is worked out again by the backend for the balance above. The rate card is edited once for the whole page, below the balances.",
+    "placeholder": "Placeholder rates, not real figures: the public demo's made-up rates, to show how the view works. Run the app on your own machine to keep a rate card of your own.",
+    "card": "Rate card: a cost per hour for each skill level",
+    "cardHelp": "One card for every model on this page: saving it prices each cost view again.",
+    "noCard": "No rate card yet. Type a cost per hour for each skill level and save it.",
+    "placeholderCard": "Placeholder card, not saved",
+    "version": "Version {n}",
+    "pricedWith": "Priced with version {n} of the rate card.",
+    "currency": "Currency",
+    "currencyHint": "Type the currency",
+    "rateFor": "Rate per hour, {level}",
+    "noGrade": "no grade",
+    "row": "rate {n}",
+    "save": "Save the rate card",
+    "saved": "Saved as version {n}.",
+    "unchanged": "Nothing changed: the card stays at version {n}.",
+    "stale": "Not saved: the rate card was saved as version {n} somewhere else since this page read it, and saving this one would undo that. Version {n} is shown now; check its rates and save again.",
+    "refused": "The rate card was not saved:",
+    "problem": {
+      "malformed": "The rate card could not be read.",
+      "currency": {
+        "too_long": "The currency is longer than {limit} characters.",
+        "not_text": "The currency must be text."
+      },
+      "level": {
+        "blank": "{level} has no level name.",
+        "repeated": "{level} appears more than once.",
+        "too_long": "{level}: the level name is too long."
+      },
+      "per_hour": {
+        "blank": "{level}: type a rate.",
+        "not_a_number": "{level}: the rate is not a number.",
+        "negative": "{level}: a rate cannot be below 0."
+      },
+      "too_large": "{level}: the rate must be below {limit}."
+    },
+    "reason": {
+      "no_rate_card": "No rate card is saved yet, so no cost is given. Type a rate for {levels} and save the card.",
+      "missing_rates": "The card has no rate for {levels}, so no cost is given. Type one and save the card.",
+      "no_station_time": "No station has time to work, so the line has no output and no rule gives post-balance minutes."
+    },
+    "postBalance": "Post-balance minutes per piece",
+    "postBalanceValue": "{value} min ({people} people × the line's cycle, {cycle} min)",
+    "perPiece": "Cost per piece",
+    "forVolume": "Cost for {n} pieces",
+    "levelCol": "Skill level",
+    "minCol": "Minutes per piece",
+    "rateCol": "Rate per hour",
+    "costCol": "Cost per piece",
+    "noRate": "no rate",
+    "showMath": "Show the math",
+    "hideMath": "Hide the math",
+    "math": {
+      "heading": "The math behind the cost",
+      "postStep": "Post-balance minutes",
+      "cycle": "Line cycle, min",
+      "people": "People on the line",
+      "post": "Post-balance minutes per piece",
+      "levelStep": "Minutes at each skill level",
+      "share": "Station {n}, {name}, at {level}, min",
+      "perOperator": "People per operator",
+      "levelMin": "Minutes on steps at {level}",
+      "time": "Operator's time, min",
+      "atLevel": "Minutes at {level}",
+      "costStep": "Cost per piece",
+      "levelCost": "Cost per piece at {level}",
+      "rate": "Rate per hour at {level}",
+      "piece": "Cost per piece",
+      "pieceExact": "Cost per piece, exact",
+      "volume": "Cost for the volume",
+      "volumePieces": "Volume, pieces",
+      "rules": "Each person on the line is paid the whole hour, and the line makes its slowest station's output, so each costs the line's cycle per piece, waiting included. An operator's minutes go to its steps' skill levels by their share of its time. No planned efficiency is applied. Every value is worked exactly; minutes show in full or rounded half up to 2 decimals, and each cost is rounded half up to 2 decimals from its own exact value, so shown parts can differ from the shown total by 0.01."
+    }
+  },
   "guide": {
     "open": "Guide",
     "heading": "User Guide",
@@ -617,6 +693,29 @@
             "given": "One station of 5.5 min with 23 operators; shift 600 min, breaks 0 min, planned downtime 0 min, demand 1380 pieces, planned efficiency 85%; 1380 pieces made, 13800 min worked",
             "result": "efficiency over the scenario's available time 55%; global efficiency 55%",
             "source": "Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf, retrieved 2026-12-10: 1380 × 5.5 ÷ (23 × 10 × 60) = 55%"
+          }
+        }
+      },
+      "cost": {
+        "title": "Quote cost and the rate card",
+        "body": {
+          "who": "Only a PowerUser or an Admin sees or edits rates and costs; other roles never see them. On your own machine (solo mode) you are Admin.",
+          "card": "The rate card is a cost per hour for each skill level: each grade by name, and \"no grade\" for steps worked at the operator's own rate. Type its currency; none is assumed. Saving a change keeps the next version, and no version is ever changed. The public demo shows placeholder rates, not real figures.",
+          "minutes": "Post-balance minutes are what the line's people are paid for per piece: people × the line's cycle, waiting included. Each operator's minutes go to its steps' levels by their share of its time.",
+          "cost": "Cost per piece sums each level's minutes × rate ÷ 60; the volume is the scenario's demand, and no planned efficiency is applied. Costs show rounded half up to 2 decimals from the exact value."
+        },
+        "formulas": {
+          "cycle": "Line cycle, min = ((60) ÷ (Line output per hour))",
+          "post": "Post-balance minutes per piece = ((People on the line) × (Line cycle, min))",
+          "share": "Minutes at a level, one operator = (((People per operator) × (Line cycle, min)) × ((Minutes on steps at the level) ÷ (Operator's time, min)))",
+          "level": "Cost per piece at a level = (((Minutes at the level) × (Rate per hour)) ÷ (60))",
+          "volume": "Cost for the volume = ((Cost per piece, exact) × (Volume, pieces))"
+        },
+        "examples": {
+          "illustration": {
+            "given": "Made up for illustration: station 1, S1 0.5 min at the operator's rate; station 2, S2 0.24 min at grade B (60%); volume 1000 pieces; rates 12 an hour at no grade, 9 at B",
+            "result": "line cycle 0.5 min; post-balance 1 min; no grade 0.5 min, B 0.5 min; cost per piece 0.18 (0.175 exact); for the volume 175.00",
+            "source": "A made-up illustration, not measured and not a published answer: the SPEC holds no known answer for cost. Worked from the formulas above, and checked through the app's own code by its tests."
           }
         }
       },

@@ -66,7 +66,22 @@ grades, stations and their steps, and the figures, minutes and quantities only (
 percent, no rate or cost). Its schema and an example file, made up to show the format, are in `balance-format/`,
 listed in its `CHECKSUMS.sha256`. To load it back, load and open the same sequence version first; it then restores the
 balance, and every figure is worked out again. A file of another format, of a newer version, with a rate or a cost, or
-for another sequence version or one not loaded is refused by name. Calculator limits (SPEC S8) come in a later piece.
+for another sequence version or one not loaded is refused by name. Under capacity, the quote cost view (SPEC S7)
+gives the cost per piece and for the volume, the scenario's demand, from post-balance minutes and the rate card, a cost
+per hour for each skill level: each grade by name, and "no grade" for steps worked at the operator's own rate. Each
+person on the line is paid the whole hour and the line makes its slowest station's output, so post-balance minutes per
+piece are (people on the line) × (60 ÷ line output per hour), waiting included; each operator's share goes to its
+steps' levels by their share of its time, and cost per piece = Σ (minutes at a level × its rate ÷ 60), with no planned
+efficiency applied. The page has one rate card editor, below the balances, for every model on it; saving it prices
+each model's cost view again. The card names its currency as text you type, none assumed; saving a change keeps the
+next version in the local database, whose triggers refuse to edit, remove or replace a saved one, and a save made from
+a version that is no longer the newest (another tab saved since) is refused, naming the newest, so it never undoes
+that save. Costs are worked exactly and shown rounded half up to 2 decimals, with the math one tap away. Only a PowerUser or an Admin sees rates and costs (one check in the backend,
+`may_see_rates`, and one on the page, `maySeeRates`); run on your own machine the app is in solo mode, where the one
+user is Admin, and team mode's roles come in a later piece. The front door's exports carry the cost lines only for a
+user who may see rates; they price the proposed balance, the people it needs, and their cost lines say so. Set `ALB_SAM_DEMO=1` for the public demo: the cost view then shows placeholder rates, made up
+and labelled as placeholders on the page and in the exports, and keeps no card; a real install starts with no rates
+and the view asks for them. Calculator limits (SPEC S8) come in a later piece.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
@@ -115,7 +130,7 @@ npm run build
 npm run backend
 ```
 
-The loaded sequences live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
+The loaded sequences and the rate card live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
 elsewhere. `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of its own, so
 stop your own backend first. The two ports
 are set in `.env.example`: copy it to `.env` at the repository's root to change them.
@@ -205,5 +220,20 @@ porcentaje, sin tarifa ni costo). Su esquema y un archivo de ejemplo, hecho para
 `balance-format/`, listados en su `CHECKSUMS.sha256`. Para cargarlo de nuevo, cargue y abra primero la misma versión de
 la secuencia; entonces restaura el balanceo, y cada cifra se calcula otra vez. Un archivo de otro formato, de una
 versión más nueva, con una tarifa o un costo, o de otra versión de la secuencia o de una que no está cargada se rechaza
-nombrándolo. Los límites de las calculadoras (SPEC S8) vienen en una parte posterior. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+nombrándolo. Bajo la capacidad, la vista de costo de cotización (SPEC S7) da el costo por pieza y del volumen, la
+demanda del escenario, a partir de los minutos después del balanceo y la tarjeta de tarifas, un costo por hora para cada
+nivel de habilidad: cada grado por su nombre, y "sin grado" para los pasos hechos al ritmo propio del operario. Cada
+persona de la línea cobra la hora completa y la línea hace la producción de su estación más lenta, así que los minutos
+después del balanceo por pieza son (personas en la línea) × (60 ÷ producción de la línea por hora), espera incluida; la
+parte de cada operario va a los niveles de sus pasos según su parte de su tiempo, y costo por pieza = Σ (minutos en un
+nivel × su tarifa ÷ 60), sin aplicar la eficiencia planeada. La tarjeta nombra su moneda como texto que usted escribe,
+sin suponer ninguna; guardar un cambio conserva la versión siguiente en la base de datos local, cuyos disparadores se
+niegan a editar o quitar una guardada. Los costos se calculan exactos y se muestran redondeados a 2 decimales, la mitad hacia arriba, con el
+cálculo a un toque. Solo un PowerUser o un Admin ve tarifas y costos (una revisión en el backend, `may_see_rates`, y una
+en la página, `maySeeRates`); en su propia máquina la aplicación está en modo individual, donde el único usuario es
+Admin, y los roles del modo de equipo vienen en una parte posterior. Las exportaciones de la pantalla de inicio llevan
+las líneas de costo solo para un usuario que puede ver tarifas. Con `ALB_SAM_DEMO=1`, para la demostración pública, la
+vista de costo muestra tarifas de ejemplo, inventadas y señaladas como tales en la página y en las exportaciones, y no
+guarda ninguna tarjeta; una instalación real empieza sin tarifas y la vista las pide. Los límites de las calculadoras
+(SPEC S8) vienen en una parte posterior. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

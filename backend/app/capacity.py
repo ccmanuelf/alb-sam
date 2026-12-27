@@ -190,6 +190,18 @@ def line_target(people: int, labour: Fraction, scenario: dict[str, Any]) -> dict
     }
 
 
+def slowest(stations: list[dict[str, Any]]) -> tuple[Fraction, Fraction, dict[str, Any]] | None:
+    """The line's output per hour, its cycle (60 ÷ that output) and its bottleneck station: the station with the lowest
+    output, the first on a tie. None when no station has time to work. The one place the line's output is picked: the
+    capacity figures and the cost view (app/costing.py) both use it."""
+    outputs = []
+    for station in stations:
+        output = station_output(station["times"])
+        if output is not None:
+            outputs.append((output, Fraction(60) / output, station))
+    return min(outputs, key=lambda item: item[0]) if outputs else None
+
+
 def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[str, Any],
              actual: dict[str, Any] | None) -> dict[str, Any]:
     """Output from the slowest station, the balance measures and, when given, the actual result's efficiencies.
@@ -201,13 +213,11 @@ def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[st
     hours = available / 60
     operators = sum(station["people"] for station in stations)
 
-    rows, outputs = [], []
+    rows = []
     for station in stations:
         # A station with no time to work (every step 0 allowed minutes) sets no limit on output.
         output = station_output(station["times"])
         cycle = Fraction(60) / output if output is not None else Fraction(0)
-        if output is not None:
-            outputs.append((output, cycle, station))
         rows.append({
             "number": station["number"],
             "operators": [{"name": name, "operator_min": figure(time)}
@@ -220,14 +230,15 @@ def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[st
         })
     inputs = {"available_min": figure(available), "hours": figure(hours), "efficiency": figure(efficiency),
               "demand_pieces": figure(demand), "operators": operators, "labour_min": figure(labour)}
-    if not outputs or labour <= 0:
+    picked = slowest(stations)
+    if picked is None or labour <= 0:
         # No station has time to work, so no output rule applies.
         return {"stations": rows, "line": None, "reason": "no_station_time", "inputs": inputs,
                 "actual": _actual(actual, labour, operators, available)}
 
-    slowest, cycle, bottleneck = min(outputs, key=lambda item: item[0])
+    output, cycle, bottleneck = picked
     theoretical_hour = theoretical(operators, labour)
-    forecast = slowest * efficiency
+    forecast = output * efficiency
     demand_hour = demand * 60 / available
     short = forecast * hours < demand
     line = {
@@ -235,14 +246,14 @@ def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[st
         "bottleneck_operators": bottleneck["operators"],
         "bottleneck_cycle_min": figure(cycle),
         "bottleneck_people": bottleneck["people"],
-        "per_hour": figure(slowest),
-        "per_shift": figure(slowest * hours),
+        "per_hour": figure(output),
+        "per_shift": figure(output * hours),
         "theoretical_per_hour": figure(theoretical_hour),
-        "balance_efficiency_pct": pct(slowest / theoretical_hour * 100),
+        "balance_efficiency_pct": pct(output / theoretical_hour * 100),
         "forecast_per_hour": figure(forecast),
         "forecast_per_shift": figure(forecast * hours),
-        "per_operator_per_hour": figure(slowest / operators),
-        "per_operator_per_shift": figure(slowest * hours / operators),
+        "per_operator_per_hour": figure(output / operators),
+        "per_operator_per_shift": figure(output * hours / operators),
         "demand_per_hour": figure(demand_hour),
         "demand_per_shift": figure(demand),
         "covers_pct": pct(forecast * hours / demand * 100),

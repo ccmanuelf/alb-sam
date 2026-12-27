@@ -73,10 +73,15 @@ NAME_LENGTH = 100
 PLACES = 2
 
 
+def largest_crew(crews: list[int]) -> int:
+    """The largest crew among a station's steps, the people each of its operators stands for (0 for no steps)."""
+    return max(crews, default=0)
+
+
 def station_people(operators: int, crews: list[int]) -> int:
     """A station's people: its operators (at least 1) × the largest crew among its steps (the app's rule, decided with
     the owner on 2026-12-27; 0 for a station with no steps)."""
-    return max(operators, 1) * max(crews, default=0)
+    return max(operators, 1) * largest_crew(crews)
 
 
 def station_output(times: list[Fraction]) -> Fraction | None:
@@ -268,6 +273,8 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
     for number, members in enumerate(stations, start=1):
         # The page's operators for this station, in list order; with none named, one operator at 100%.
         workers: list[dict[str, Any] | None] = list(by_station.get(number, [])) or [None]
+        # Each step's crew, for the station's people and the people each operator stands for (one rule, two uses).
+        crews = [operations[i].get("crew_size", 1) for i in members]
         timed, times = [], []
         for operator in workers:
             rate = operator["_rate"] if operator else Fraction(DEFAULT_RATE)
@@ -284,6 +291,9 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
             times.append(total)
             timed.append({"name": operator["name"] if operator else None, "rate_pct": figure(rate),
                           "operator_min": figure(total), "operator_min_value": float(total), "steps_operator": lines})
+        # Each operator's exact minutes on each of its steps, with the grade it works the step at (None: at its rate),
+        # for the cost view (app/costing.py); balance.py takes them out before answering.
+        levels = [[(line["grade"], line["_exact"]) for line in t["steps_operator"]] for t in timed]
         output = station_output(times)
         cycle = Fraction(60) / output if output is not None else Fraction(0)
         # Each step's part of the cycle: the cycle × its average share of its operators' times (a sum of the cycle).
@@ -308,9 +318,11 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
             "steps_cycle": shares,
             # The exact times, for capacity (app/capacity.py); balance.py takes them out before answering.
             "_times": times,
+            "_levels": levels,
+            "_crew": largest_crew(crews),
             "over_target": cycle > goal,
             "over_by_min": figure(cycle - goal) if cycle > goal else "0",
-            "people": station_people(len(timed), [operations[i].get("crew_size", 1) for i in members]),
+            "people": station_people(len(timed), crews),
             "machine_tools": tools,
         })
 

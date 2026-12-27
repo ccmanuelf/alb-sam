@@ -17,6 +17,7 @@ import pytest
 
 from app import balance_file
 from app.storage import NotFound
+from tests.test_cost import serve
 
 REPO = Path(__file__).resolve().parents[2]
 LOCALES = REPO / "frontend" / "src" / "locales"
@@ -104,7 +105,8 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["frontDoor", "load", "takt", "stations", "skill", "capacity", "bundles", "models", "file"]
+        assert list(sections) == ["frontDoor", "load", "takt", "stations", "skill", "capacity", "cost", "bundles", "models",
+                                 "file"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -476,6 +478,76 @@ def test_the_actual_result_example_in_the_guide_is_what_the_app_works_out(server
     actual = cap["actual"]
     assert [actual["earned_min"], actual["on_standard_pct"], actual["global_pct"]] == [
         as_decimal_text(stated[g], language) for g in ("earned", "on", "glob")]
+
+
+# The cost section's worked example: a made-up illustration (the SPEC holds no known answer for cost), sent through
+# the real rate card and cost routes with the line, grade and rates it states, and compared with the guide's figures.
+COST = {
+    "en": {
+        "given": r"Made up for illustration: station 1, S1 (?P<a>{n}) min at the operator's rate; station 2, S2 (?P<b>{n}) "
+                 r"min at grade (?P<grade>\w+) \((?P<pct>{n})%\); volume (?P<volume>{n}) pieces; rates (?P<r0>{n}) an hour at "
+                 r"no grade, (?P<rg>{n}) at (?P<grade2>\w+)",
+        "result": r"line cycle (?P<cycle>{n}) min; post-balance (?P<post>{n}) min; no grade (?P<m0>{n}) min, (?P<g>\w+) "
+                  r"(?P<mg>{n}) min; cost per piece (?P<piece>{n}) \((?P<exact>{n}) exact\); for the volume (?P<total>{n})",
+    },
+    "es": {
+        "given": r"Inventado para ilustrar: estación 1, S1 (?P<a>{n}) min al ritmo del operario; estación 2, S2 (?P<b>{n}) "
+                 r"min en grado (?P<grade>\w+) \((?P<pct>{n})%\); volumen (?P<volume>{n}) piezas; tarifas (?P<r0>{n}) por "
+                 r"hora sin grado, (?P<rg>{n}) en (?P<grade2>\w+)",
+        "result": r"ciclo de la línea (?P<cycle>{n}) min; después del balanceo (?P<post>{n}) min; sin grado (?P<m0>{n}) min, "
+                  r"(?P<g>\w+) (?P<mg>{n}) min; costo por pieza (?P<piece>{n}) \((?P<exact>{n}) exacto\); del volumen "
+                  r"(?P<total>{n})",
+    },
+}
+
+
+def call(server: tuple[str, int], method: str, path: str) -> Any:
+    connection = http.client.HTTPConnection(*server, timeout=10)
+    try:
+        connection.request(method, path)
+        return json.loads(connection.getresponse().read())
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_cost_example_in_the_guide_is_what_the_app_works_out(site: Path, tmp_path: Path, language: str) -> None:
+    # A server of its own, with an empty database, so the card below is always the first saved: 201, version 1.
+    with serve(site, tmp_path / "guide-cost.db") as server:
+        cost_example(server, language)
+
+
+def cost_example(server: tuple[str, int], language: str) -> None:
+    example = guide(language)["sections"]["cost"]["examples"]["illustration"]
+    given = re.fullmatch(COST[language]["given"].format(n=NUMBER), example["given"])
+    assert given, f"{language}: cannot read {example['given']!r}"
+    stated = re.fullmatch(COST[language]["result"].format(n=NUMBER), example["result"])
+    assert stated, f"{language}: cannot read {example['result']!r}"
+    assert given["grade"] == given["grade2"] == stated["g"]
+    ref = skill_line(server, f"guide-cost-{language}", [
+        {"op_id": "S1", "operation": "Step one", "predecessors": [], "basic_time_min": number(given["a"], language)},
+        {"op_id": "S2", "operation": "Step two", "predecessors": ["S1"], "basic_time_min": number(given["b"], language)}])
+    status, saved = post(server, "/api/rate-card", json.dumps({"base_version": None, "currency": "", "rates": [
+        {"level": None, "per_hour": number(given["r0"], language)},
+        {"level": given["grade"], "per_hour": number(given["rg"], language)}]}).encode())
+    assert status == 201, saved
+    assert saved["card"]["version"] == 1
+    assert call(server, "GET", "/api/rate-card")["card"]["version"] == 1
+    scenario = {**ROOMY, "demand_pieces": number(given["volume"], language)}
+    status, body = post(server, "/api/cost", json.dumps({
+        "sequence": ref, "scenario": scenario, "stations": [["S1"], ["S2"]],
+        "skill": {"operators": [{"name": "Operator 1", "rate_pct": 100, "station": 1},
+                                {"name": "Operator 2", "rate_pct": 100, "station": 2,
+                                 "grades": {"S2": given["grade"]}}]}}).encode())
+    assert status == 200, body
+    # The guide's percent is the built-in list's for that grade.
+    status, balance = post(server, "/api/balance", json.dumps({"sequence": ref, "scenario": scenario}).encode())
+    assert {g["name"]: g["pct"] for g in balance["grades"]}[given["grade"]] == number(given["pct"], language)
+    text = lambda name: as_decimal_text(stated[name], language)  # noqa: E731
+    assert (body["line"]["cycle_min"], body["line"]["post_balance_min"]) == (text("cycle"), text("post"))
+    assert [(row["level"], row["min"]) for row in body["levels"]] == [(None, text("m0")), (given["grade"], text("mg"))]
+    assert (body["cost_per_piece"], body["cost_per_piece_exact"], body["cost_for_volume"]) == (
+        text("piece"), text("exact"), text("total"))
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

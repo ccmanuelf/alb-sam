@@ -54,13 +54,17 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/balance/file", ["POST"]),
         ("/api/balance/file/read", ["POST"]),
         ("/api/balance/stations", ["POST"]),
+        ("/api/cost", ["POST"]),
         ("/api/front-door", ["POST"]),
         ("/api/front-door/export/{kind}", ["GET"]),
         ("/api/health", ["GET"]),
+        ("/api/rate-card", ["GET"]),
+        ("/api/rate-card", ["POST"]),
         ("/api/samples", ["POST"]),
         ("/api/sequences", ["GET"]),
         ("/api/sequences", ["POST"]),
         ("/api/sequences/{key}/{version}", ["GET"]),
+        ("/api/session", ["GET"]),
         ("/api/takt", ["POST"]),
     ]
 

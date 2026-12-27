@@ -7,6 +7,9 @@ import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { api, ApiError } from '@/lib/api'
 import { modelSummary } from '@/lib/balance'
+import { gradesOf } from '@/lib/cost'
+import { provideRateCard } from '@/lib/rateCard'
+import RateCardEditor from '@/screens/RateCardEditor.vue'
 import StationBalance from '@/screens/StationBalance.vue'
 import TaktScenario from '@/screens/TaktScenario.vue'
 
@@ -17,7 +20,10 @@ import TaktScenario from '@/screens/TaktScenario.vue'
 // balanced on its own, one after another, with its own stations, chart, people and capacity. The list above them
 // names, model by model, the stations past the target line in that model's own balance; nothing is averaged across
 // models. Opening another sequence starts over with that one alone.
+// The rate card (SPEC S7, D5): one editor below every model's balance, shared with each model's cost view, so a save
+// prices them all again (lib/rateCard.ts).
 const { t, locale } = useI18n()
+provideRateCard()
 
 const rows = ref<SequenceRow[] | null>(null)
 // The scenario screen, so a balance file loaded back can set the scenario it was made with.
@@ -37,6 +43,9 @@ const models = ref<SequenceRow[]>([])
 // Each model's latest balance, by its key and version; null while it has none.
 const balances = reactive(new Map<string, Balance | null>())
 const keyOf = (row: { key: string, version: number }) => `${row.key}-${row.version}`
+// Every grade the models' balances use, for the one rate card editor's rows; it shows once any model has a balance.
+const balanced = computed(() => [...balances.values()].filter(balance => balance !== null))
+const gradesOnPage = computed(() => gradesOf(balanced.value))
 
 function planned(row: SequenceRow): boolean {
   return Boolean(shown.value && keyOf(row) === keyOf(shown.value.sequence)) || models.value.some(model => keyOf(model) === keyOf(row))
@@ -233,6 +242,7 @@ onMounted(list)
         @restore-scenario="taktScreen?.fill($event)"
       />
     </div>
+    <RateCardEditor v-if="balanced.length" :grades="gradesOnPage" />
   </div>
 </template>
 

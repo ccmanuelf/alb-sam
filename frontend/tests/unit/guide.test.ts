@@ -43,7 +43,7 @@ afterEach(() => {
 describe('the user guide', () => {
   it('has the same sections, paragraphs, formulas and examples in English and Spanish', () => {
     expect(shape(es.guide as Guide)).toEqual(shape(en.guide))
-    expect(GUIDE.map(section => section.key)).toEqual(['frontDoor', 'load', 'takt', 'stations', 'skill', 'capacity', 'bundles', 'models', 'file'])
+    expect(GUIDE.map(section => section.key)).toEqual(['frontDoor', 'load', 'takt', 'stations', 'skill', 'capacity', 'cost', 'bundles', 'models', 'file'])
     for (const section of shape(en.guide)) {
       expect(section.body.length).toBeGreaterThan(0)
       for (const fields of Object.values(section.examples))
@@ -73,7 +73,7 @@ describe('the user guide', () => {
       )
       const takt = messages.guide.sections.takt
       expect([...host.querySelectorAll('[data-testid="example-result"]')].map(dd => dd.textContent)).toEqual(
-        [...Object.values(messages.guide.sections.frontDoor.examples), ...Object.values(messages.guide.sections.load.examples), ...Object.values(takt.examples), ...Object.values(messages.guide.sections.stations.examples), ...Object.values(messages.guide.sections.skill.examples), ...Object.values(messages.guide.sections.capacity.examples), ...Object.values(messages.guide.sections.bundles.examples), ...Object.values(messages.guide.sections.models.examples), ...Object.values(messages.guide.sections.file.examples)].map(example => example.result),
+        [...Object.values(messages.guide.sections.frontDoor.examples), ...Object.values(messages.guide.sections.load.examples), ...Object.values(takt.examples), ...Object.values(messages.guide.sections.stations.examples), ...Object.values(messages.guide.sections.skill.examples), ...Object.values(messages.guide.sections.capacity.examples), ...Object.values(messages.guide.sections.cost.examples), ...Object.values(messages.guide.sections.bundles.examples), ...Object.values(messages.guide.sections.models.examples), ...Object.values(messages.guide.sections.file.examples)].map(example => example.result),
       )
       expect(host.querySelector('#guide-heading')?.textContent).toBe(messages.guide.heading)
       app.unmount()

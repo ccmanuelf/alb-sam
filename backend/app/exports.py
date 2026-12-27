@@ -8,6 +8,13 @@ target of the people present when they are fewer than needed, else the proposed 
 and its gap, the proposed balance's forecast and its gap and the scenario, then one row per station of
 the proposed balance: its steps, allowed minutes, cycle, people, waiting and whether it is past the target line.
 
+For a session that may see rates (app/main.py, may_see_rates), and only for one, the header also gives the cost view of
+the same balance (app/costing.py): the rate card's version, or that its rates are placeholders, or that none is saved;
+its currency; the volume; the post-balance minutes; each skill level's minutes, rate and cost per piece; and the cost
+per piece and for the volume. That balance is the proposed one, priced for the people it needs, not the people
+present, so each line worked from it says "(proposed balance)". For any other session those lines are left out, not
+left blank.
+
 CSV and XLSX keep each figure with every digit the route gives, written with a decimal point whatever the language; a
 spreadsheet set to a decimal comma may need its import set to a point. An XLSX figure is a number cell when the number
 reads back as exactly that decimal, else a text cell with every digit; station numbers, people and versions are number
@@ -71,6 +78,14 @@ WORDS: dict[str, dict[str, Any]] = {
         "yes_no": {True: "Yes", False: "No"},
         "footer": "ALB-SAM · Made by Manuel Campos · Page {n}",
         "sheet": "Front door", "decimal": ".",
+        "card": "Rate card", "card_version": "Version {n}", "card_placeholder": "Placeholder rates, not real figures",
+        "card_none": "None saved", "currency": "Currency", "currency_none": "None", "volume": "Volume, pieces",
+        "post_balance": "Post-balance minutes per piece (proposed balance)", "no_grade": "no grade",
+        "level_min": "Minutes per piece at {level} (proposed balance)", "level_rate": "Rate per hour at {level}",
+        "level_cost": "Cost per piece at {level} (proposed balance)", "cost_piece": "Cost per piece (proposed balance)",
+        "cost_volume": "Cost for the volume (proposed balance)",
+        "cost_reason": {"no_rate_card": "No rate card saved", "missing_rates": "No rate for {levels}",
+                        "no_station_time": "No station has time to work: no rule applies"},
         "missing_note": "Some characters could not be shown in this PDF and appear as ?; the CSV, XLSX and JSON "
                         "exports keep them.",
     },
@@ -97,6 +112,15 @@ WORDS: dict[str, dict[str, Any]] = {
         "yes_no": {True: "Sí", False: "No"},
         "footer": "ALB-SAM · Hecho por Manuel Campos · Página {n}",
         "sheet": "Inicio", "decimal": ",",
+        "card": "Tarjeta de tarifas", "card_version": "Versión {n}",
+        "card_placeholder": "Tarifas de ejemplo, no cifras reales", "card_none": "Ninguna guardada",
+        "currency": "Moneda", "currency_none": "Ninguna", "volume": "Volumen, piezas",
+        "post_balance": "Minutos después del balanceo por pieza (balanceo propuesto)", "no_grade": "sin grado",
+        "level_min": "Minutos por pieza en {level} (balanceo propuesto)", "level_rate": "Tarifa por hora en {level}",
+        "level_cost": "Costo por pieza en {level} (balanceo propuesto)", "cost_piece": "Costo por pieza (balanceo propuesto)",
+        "cost_volume": "Costo del volumen (balanceo propuesto)",
+        "cost_reason": {"no_rate_card": "No hay tarjeta de tarifas guardada", "missing_rates": "Sin tarifa para {levels}",
+                        "no_station_time": "Ninguna estación tiene tiempo de trabajo: no aplica ninguna regla"},
         "missing_note": "Algunos caracteres no se pudieron mostrar en este PDF y aparecen como ?; las exportaciones "
                         "CSV, XLSX y JSON los conservan.",
     },
@@ -120,8 +144,41 @@ def _number(value: float | int) -> Figure:
     return Figure(figure(Fraction(exact(value))))
 
 
-def view(answer: dict[str, Any], lang: str) -> dict[str, Any]:
-    """What every export shows, in the language asked for: header lines and the station table."""
+def cost_lines(priced: dict[str, Any], words: dict[str, Any]) -> list[tuple[str, str]]:
+    """The cost view's lines (app/costing.py), every figure its own text."""
+    def level(name: str | None) -> str:
+        return words["no_grade"] if name is None else name
+
+    shown = priced["card"]
+    if shown is None:
+        card = words["card_none"]
+    elif shown["placeholder"]:
+        card = words["card_placeholder"]
+    else:
+        card = words["card_version"].format(n=shown["version"])
+    lines: list[tuple[str, str]] = [(words["card"], card)]
+    if shown is not None:
+        lines.append((words["currency"], shown["currency"] or words["currency_none"]))
+    lines.append((words["volume"], Figure(priced["volume_pieces"])))
+    if priced["line"] is not None:
+        lines.append((words["post_balance"], Figure(priced["line"]["post_balance_min"])))
+    for row in priced["levels"]:
+        lines.append((words["level_min"].format(level=level(row["level"])), Figure(row["min"])))
+        if row["per_hour"] is not None:
+            lines.append((words["level_rate"].format(level=level(row["level"])), Figure(row["per_hour"])))
+            lines.append((words["level_cost"].format(level=level(row["level"])), Figure(row["cost_per_piece"])))
+    if priced["reason"] is not None:
+        missing = ", ".join(level(name) for name in priced["missing"])
+        lines.append((words["cost_piece"], words["cost_reason"][priced["reason"]].format(levels=missing)))
+    else:
+        lines.append((words["cost_piece"], Figure(priced["cost_per_piece"])))
+        lines.append((words["cost_volume"], Figure(priced["cost_for_volume"])))
+    return lines
+
+
+def view(answer: dict[str, Any], lang: str, priced: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What every export shows, in the language asked for: header lines and the station table, and the cost view's
+    lines when `priced` holds one (given only to a session that may see rates)."""
     words = WORDS[lang]
     balance = answer["balance"]
     takt = balance["takt"]
@@ -157,6 +214,8 @@ def view(answer: dict[str, Any], lang: str) -> dict[str, Any]:
         (words["takt"], _number(takt["takt_min"])),
         (words["target_cycle"], _number(takt["target_cycle_min"])),
     ]
+    if priced is not None:
+        header += cost_lines(priced, words)
     rows = [[Count(station["number"]), ", ".join(station["op_ids"]), Figure(station["allowed_min"]),
              Figure(station["cycle_min"]), Count(station["people"]), Figure(station["waiting_min"]),
              words["yes_no"][station["over_target"]]] for station in balance["stations"]]
@@ -293,6 +352,6 @@ def to_pdf(shown: dict[str, Any]) -> bytes:
     return bytes(pdf.output())
 
 
-def export(kind: str, answer: dict[str, Any], lang: str) -> bytes:
-    shown = view(answer, lang)
+def export(kind: str, answer: dict[str, Any], lang: str, priced: dict[str, Any] | None = None) -> bytes:
+    shown = view(answer, lang, priced)
     return {"csv": to_csv, "xlsx": to_xlsx, "pdf": to_pdf}[kind](shown)
