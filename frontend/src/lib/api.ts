@@ -35,14 +35,21 @@ export interface TaktInputs {
   downtime_min: number | null
   demand_pieces: number | null
   efficiency_pct: number | null
+  /** The pieces in a bundle, over which a step per bundle is spread (SPEC S5, D4): 12 unless changed. */
+  bundle_pieces: number | null
+  /**
+   * The pieces in one container, for pitch (the approved build plan's levelling piece, K-26, Lean Lexicon "Pitch").
+   * It has no default: null (blank) gives no pitch, which is shown only once a pack-out quantity is entered.
+   */
+  packout_pieces: number | null
 }
 
 export type TaktInput = keyof TaktInputs
 
 /** What the backend refused in a scenario: the input (or the result) at fault and why, worded by the page. */
 export interface TaktProblem {
-  input: TaktInput | 'available_min' | 'takt_min' | 'target_cycle_min' | 'scenario'
-  reason: 'blank' | 'not_a_number' | 'negative' | 'not_positive' | 'over_100' | 'too_small' | 'too_large' | 'not_an_object'
+  input: TaktInput | 'available_min' | 'takt_min' | 'target_cycle_min' | 'pitch_min' | 'scenario'
+  reason: 'blank' | 'not_a_number' | 'negative' | 'not_positive' | 'not_whole' | 'over_100' | 'too_small' | 'too_large' | 'not_an_object'
   value?: number
   /** For too_large: the bound the value reached, which the page names. */
   limit?: number
@@ -50,12 +57,14 @@ export interface TaktProblem {
 
 /** Takt and the target cycle line, worked out by the backend (backend/app/takt.py), in minutes. */
 export interface TaktResult {
-  inputs: { [Name in TaktInput]: number }
+  inputs: { [Name in Exclude<TaktInput, 'packout_pieces'>]: number } & { packout_pieces: number | null }
   available_min: number
   takt_min: number
   efficiency: number
   target_cycle_min: number
-  decimals: { available_min: number, takt_min: number, efficiency: number, target_cycle_min: number }
+  /** Takt × pack-out quantity; null while no pack-out quantity is entered. */
+  pitch_min: number | null
+  decimals: { available_min: number, takt_min: number, efficiency: number, target_cycle_min: number, pitch_min: number }
 }
 
 /** A sequence and version to balance, as the list and the open sequence name it. */
@@ -64,15 +73,21 @@ export interface SequenceRef {
   version: number
 }
 
-/** One per-piece step of a balance, in rank order (heaviest positional weight first). */
+/** One step of a balance, in rank order (heaviest positional weight first). */
 export interface BalanceStep {
   op_id: string
   step: number
   operation: string
   kind: Operation['kind']
   basic_time_min: number
-  /** Exact decimal text from the backend (backend/app/allowances.py): every digit, no trailing zeros, no exponent. */
+  time_basis: 'per_piece' | 'per_bundle'
+  /**
+   * Minutes per piece: for a step per bundle, its share, allowed minutes per bundle ÷ bundle size. Exact decimal text
+   * (backend/app/allowances.py), or, where the division does not end, rounded half up to 2 decimals.
+   */
   allowed_min: string
+  /** A step per bundle's allowed minutes per bundle, exact; null for a step per piece. */
+  bundle_allowed_min: string | null
   weight_min: string
   rank: number
   /** The people the step needs: the file's crew_size, 1 when it gives none. */
@@ -128,6 +143,9 @@ export interface BalanceStation {
   cycle_min: string
   cycle_min_value: number
   steps_cycle: CycleStep[]
+  /** Per piece: the slowest station's cycle less this station's (SPEC S5); 0 at the slowest. */
+  waiting_min: string
+  waiting_min_value: number
   /** Its operators × the largest crew among its steps. */
   people: number
   machine_tools: string[]
@@ -264,7 +282,8 @@ export interface Balance {
   steps: BalanceStep[]
   stations: BalanceStation[]
   flags: BalanceFlag[]
-  left_out: { op_id: string, operation: string, reason: 'per_bundle' }[]
+  /** The bundle size the steps per bundle were spread over. */
+  bundle_pieces: number
   moved: { op_id: string, from: number, to: number } | null
   people_total: number
   machines: MachineCount[]

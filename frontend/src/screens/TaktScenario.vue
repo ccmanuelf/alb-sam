@@ -11,7 +11,7 @@ import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 import Field from '@/components/shared/Field.vue'
 import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
-import { chartMarks, FIELDS, mathSteps, minutes, percent, problemText, scenario } from '@/lib/takt'
+import { chartMarks, COUNTS, DEFAULT_BUNDLE, FIELDS, mathSteps, minutes, percent, problemText, scenario } from '@/lib/takt'
 
 // Takt and the labelled target line for the open sequence (SPEC S2, S9, AC2). The backend works every figure out
 // (backend/app/takt.py) and refuses a scenario with no available time or no demand before any division, naming the
@@ -21,9 +21,11 @@ const { t, locale } = useI18n()
 // The inputs the backend accepted, for the stations below to balance against; null while the scenario is refused.
 const emit = defineEmits<{ worked: [inputs: TaktInputs | null] }>()
 
-type Raw = Record<(typeof FIELDS)[number], string | number>
-// Planned efficiency starts at 85%, editable (SPEC D3). The other inputs start blank: the SPEC gives them no default.
-const raw = reactive<Raw>({ shift_min: '', breaks_min: '', downtime_min: '', demand_pieces: '', efficiency_pct: 85 })
+type Raw = Record<(typeof FIELDS)[number] | (typeof COUNTS)[number], string | number>
+// Planned efficiency starts at 85% (SPEC D3) and the bundle size at 12 pieces (SPEC D4), both editable. The other
+// inputs start blank, with no default; the pack-out quantity among them (the approved build plan's levelling piece,
+// K-26, Lean Lexicon "Pitch"), so pitch is shown only once a pack-out quantity is entered.
+const raw = reactive<Raw>({ shift_min: '', breaks_min: '', downtime_min: '', demand_pieces: '', efficiency_pct: 85, bundle_pieces: DEFAULT_BUNDLE, packout_pieces: '' })
 
 const result = ref<TaktResult | null>(null)
 const problems = ref<TaktProblem[]>([])
@@ -86,6 +88,10 @@ const efficiencyShown = computed(() => (result.value ? percent(result.value.effi
           <Input :id="id" v-model="raw[name]" type="number" inputmode="decimal" step="any" :aria-describedby="name === 'efficiency_pct' ? 'pfd-help' : undefined" />
           <p v-if="name === 'efficiency_pct'" id="pfd-help" class="text-label font-normal text-subtle-foreground">{{ t('takt.efficiencyHelp') }}</p>
         </Field>
+        <Field v-for="name in COUNTS" :key="name" v-slot="{ id }" :label="t(`takt.field.${name}`)">
+          <Input :id="id" v-model="raw[name]" type="number" inputmode="numeric" step="1" min="1" :aria-describedby="`${name}-help`" :data-testid="`field-${name}`" />
+          <p :id="`${name}-help`" class="text-label font-normal text-subtle-foreground">{{ t(name === 'bundle_pieces' ? 'takt.bundleHelp' : 'takt.packoutHelp') }}</p>
+        </Field>
       </form>
 
       <div class="max-w-3xl" :aria-busy="pending">
@@ -106,6 +112,9 @@ const efficiencyShown = computed(() => (result.value ? percent(result.value.effi
             </ul>
           </template>
         </AnswerCard>
+        <p v-if="result && result.pitch_min !== null && result.inputs.packout_pieces !== null" class="mt-2" role="status" data-testid="pitch">
+          {{ t('takt.pitch', { value: minutes(result.pitch_min, locale), n: result.inputs.packout_pieces.toLocaleString(locale) }) }}
+        </p>
       </div>
 
       <figure v-if="result && marks" class="max-w-3xl" data-testid="takt-chart">

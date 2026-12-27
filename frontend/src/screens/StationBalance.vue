@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { ActualProblem, Balance, BalanceStation, MoveProblem, SequenceRef, Skill, SkillProblem, StationOperator, TaktInputs } from '@/lib/api'
 import type { ActualForm } from '@/lib/capacity'
+import type { FormulaWords } from '@/lib/formula'
 import type { GradeRow, OperatorRow } from '@/lib/staffing'
 import { IconAlertTriangle, IconArrowsExchange, IconLayoutColumns, IconUserPlus } from '@tabler/icons-vue'
 import { useEventListener } from '@vueuse/core'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 import Field from '@/components/shared/Field.vue'
 import { api, ApiError } from '@/lib/api'
-import { allowed, chartAction, flagText, refusalText, stackedChart } from '@/lib/balance'
+import FormulaLine from '@/components/calc/FormulaLine.vue'
+import MathStep from '@/components/calc/MathStep.vue'
+import { allowed, bundleMath, chartAction, flagText, perBundleText, refusalText, stackedChart } from '@/lib/balance'
 import { actualRequest, emptyActual } from '@/lib/capacity'
 import { droppedText, gradeRows, skillRequest, staffed, withOperator, withoutDropped } from '@/lib/staffing'
 import { minutes } from '@/lib/takt'
@@ -30,8 +33,17 @@ import StaffingPanel from '@/screens/StaffingPanel.vue'
 // step is no longer in its operator's station, is taken off the operator's row too, and the page says so. The
 // capacity panel under them shows the backend's output from the slowest station and the balance measures; its actual
 // result's fields go with every request too, and an edit to them works the same stations out again the same way.
-const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null }>()
+//
+// Bundles and waiting (SPEC S5): a step whose time basis is per bundle sits in its station with its share per piece,
+// the backend's allowed minutes per bundle ÷ the scenario's bundle size, and each station shows its waiting per piece,
+// the slowest station's cycle less its own, with the math under the stations. Each model planned on the scenario has
+// a screen of its own (SequenceList): its own stations, chart, people and capacity. `title` names the model when there
+// is more than one; each answer, or none, goes up as `balanced`, for the list of models past the target line.
+const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null, title?: string }>()
+const emit = defineEmits<{ balanced: [balance: Balance | null] }>()
 const { t, locale } = useI18n()
+// Element ids of this screen's own, so two models on one page never share one.
+const uid = useId()
 
 const balance = ref<Balance | null>(null)
 const refused = ref<MoveProblem[]>([])
@@ -88,6 +100,7 @@ async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => vo
     if (mine !== asked)
       return
     balance.value = answer
+    emit('balanced', answer)
     refused.value = []
     failure.value = []
     skillProblems.value = []
@@ -243,11 +256,18 @@ const targets = computed(() => {
   ]
 })
 const shown = computed(() => Boolean(balance.value && props.scenario))
+const words = computed<FormulaWords>(() => ({ roundUp: t('calc.words.roundUp'), larger: t('calc.words.larger'), smaller: t('calc.words.smaller') }))
+const math = computed(() => (balance.value ? bundleMath(balance.value, t, words.value) : []))
+// While the scenario is refused above, this model has no balance to count in the list of models.
+watch(shown, (now) => {
+  if (!now)
+    emit('balanced', null)
+})
 </script>
 
 <template>
-  <section aria-labelledby="balance-heading" data-testid="balance">
-    <h2 id="balance-heading" class="mb-1 text-heading-3">{{ t('balance.heading') }}</h2>
+  <section :aria-labelledby="`${uid}-heading`" data-testid="balance">
+    <h2 :id="`${uid}-heading`" class="mb-1 text-heading-3">{{ title ? `${t('balance.heading')} · ${title}` : t('balance.heading') }}</h2>
     <p class="mb-3 max-w-3xl text-subtle-foreground">{{ t('balance.help') }}</p>
     <p v-if="!scenario" class="mb-3" data-testid="balance-waiting">{{ t('balance.waiting') }}</p>
     <button type="button" class="obtn" :disabled="!scenario" data-testid="propose" @click="propose">
@@ -264,6 +284,7 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
     <div v-if="shown && balance && chart" class="mt-4 flex flex-col gap-6" :aria-busy="pending">
       <p class="max-w-3xl text-subtle-foreground" data-testid="balance-settings">
         {{ t('balance.settings', { pf: balance.settings.personal_fatigue_percent.toLocaleString(locale), md: balance.settings.machine_delay_percent.toLocaleString(locale) }) }}
+        <span v-if="balance.steps.some(step => step.bundle_allowed_min !== null)" data-testid="bundle-size">{{ t('balance.bundleSize', { n: balance.bundle_pieces.toLocaleString(locale) }) }}</span>
       </p>
 
       <figure class="max-w-3xl" data-testid="balance-chart">
@@ -318,8 +339,8 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
       </form>
 
       <div class="flex max-w-3xl flex-col gap-4" data-testid="station-list">
-        <section v-for="station in balance.stations" :key="station.number" :aria-labelledby="`station-${station.number}`" data-testid="station">
-          <h3 :id="`station-${station.number}`" class="mb-1 flex flex-wrap items-center gap-2 font-semibold">
+        <section v-for="station in balance.stations" :key="station.number" :aria-labelledby="`${uid}-station-${station.number}`" data-testid="station">
+          <h3 :id="`${uid}-station-${station.number}`" class="mb-1 flex flex-wrap items-center gap-2 font-semibold">
             <span data-testid="station-total">{{ t('balance.stationTotal', { n: station.number, value: allowed(station.allowed_min, locale) }) }}</span>
             <StatusChip v-if="station.over_target" tone="danger" chip :label="t('balance.pastTarget')" />
           </h3>
@@ -327,6 +348,7 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
             <span v-for="(operator, k) in station.operators" :key="k" data-testid="station-operator">{{ operatorText(operator) }}</span>
             <span v-if="station.operators.length > 1" data-testid="station-cycle">{{ t('staffing.cycle', { count: station.operators.length, value: allowed(station.cycle_min, locale) }) }}</span>
             <span data-testid="station-people">{{ t('staffing.people', { n: station.people }) }}</span>
+            <span v-if="balance.stations.length > 1" data-testid="station-waiting">{{ t('balance.waitingAt', { value: allowed(station.waiting_min, locale) }) }}</span>
             <span v-if="station.machine_tools.length" data-testid="station-machines">{{ t('staffing.machinesAt', { tools: station.machine_tools.join(', ') }) }}</span>
           </p>
           <div class="overflow-x-auto">
@@ -347,7 +369,10 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
                 <tr v-for="id in station.op_ids" :key="id" data-testid="station-step" :class="{ chosen: id === selected }">
                   <td>{{ id }}</td>
                   <td>{{ steps.get(id)?.operation }}</td>
-                  <td class="num">{{ allowed(steps.get(id)?.allowed_min ?? '0', locale) }}</td>
+                  <td class="num">
+                    {{ allowed(steps.get(id)?.allowed_min ?? '0', locale) }}
+                    <span v-if="steps.get(id)?.bundle_allowed_min" class="block text-label font-normal text-subtle-foreground" data-testid="per-bundle">{{ perBundleText(steps.get(id)!, balance, t, locale) }}</span>
+                  </td>
                   <td class="num">{{ allowed(steps.get(id)?.weight_min ?? '0', locale) }}</td>
                   <template v-for="(column, c) in columns(station)" :key="c">
                     <td class="num" data-testid="step-operator-min">{{ allowed(stepTime(column, id), locale) }}</td>
@@ -375,9 +400,15 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
         </section>
       </div>
 
-      <p v-if="balance.left_out.length" class="max-w-3xl" data-testid="left-out">
-        {{ t('balance.leftOut', { steps: balance.left_out.map(step => step.op_id).join(', ') }) }}
-      </p>
+      <section v-if="math.length" :aria-labelledby="`${uid}-bundle-math`" class="max-w-3xl" data-testid="bundle-math">
+        <h3 :id="`${uid}-bundle-math`" class="text-heading-3">{{ t('balance.math.heading') }}</h3>
+        <p class="text-subtle-foreground">{{ t('calc.mathLead') }}</p>
+        <p class="mb-2 text-label font-normal text-subtle-foreground">{{ t('calc.mathRead') }}</p>
+        <MathStep v-for="(item, index) in math" :key="index" :index="index + 1" :title="item.title" :result="item.result">
+          <FormulaLine v-for="(f, k) in item.formulas" :key="k" :formula="f" />
+        </MathStep>
+        <p class="rules mt-3" data-testid="bundle-rule">{{ t('balance.math.rule') }}</p>
+      </section>
 
       <StaffingPanel v-model:operators="operators" v-model:grades="grades" :balance="balance" :problems="skillProblems" />
 
@@ -396,4 +427,5 @@ tr.chosen td { background: var(--primary-soft); }
 .pick { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); padding: 0 8px; }
 .pick:disabled { opacity: 0.5; cursor: not-allowed; }
 .pick.grade { min-height: 32px; min-width: 88px; }
+.rules { border-top: 1px solid var(--border); padding-top: 10px; }
 </style>

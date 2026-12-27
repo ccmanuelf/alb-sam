@@ -96,21 +96,23 @@ def d(*values: str) -> list[Decimal]:
     return [Decimal(v) for v in values]
 
 
-# The hand-worked example, at 15% personal and fatigue and 5% machine delay, target cycle 0.80 min.
+# The hand-worked example, at 15% personal and fatigue and 5% machine delay, target cycle 0.80 min, bundle size 12.
 #   step  kind      basic  allowed  predecessors   positional weight
-#   A     manual    0.20   0.230    -              0.230+0.600+0.300+0.460+0.240+0.115 = 1.945
-#   B     machine   0.50   0.600    A              0.600+0.460+0.115 = 1.175 (D follows B through bundle G)
+#   A     manual    0.20   0.230    -              0.230+0.600+0.300+0.115+0.460+0.240+0.115 = 2.060
+#   B     machine   0.50   0.600    A              0.600+0.115+0.460+0.115 = 1.290
 #   C     machine   0.25   0.300    A              0.300+0.460+0.240+0.115 = 1.115
-#   G     bundle    1.20   -        B              left out (per bundle)
+#   G     bundle    1.20   0.115    B              0.115+0.460+0.115 = 0.690 (1.380 per bundle ÷ 12 pieces)
 #   D     manual    0.40   0.460    C, G           0.460+0.115 = 0.575
 #   E     machine   0.20   0.240    C              0.240+0.115 = 0.355
 #   F     manual    0.10   0.115    D, E           0.115
 #   H     manual    0.80   0.920    -              0.920
-# Rank: A, B, C, H, D, E, F.
+# Rank: A, B, C, H, G, D, E, F.
 #   A -> station 1 (0.230).  B: station 1 would be 0.830 > 0.80 -> new station 2 (0.600).
 #   C: after A (station 1), 0.530 -> station 1.  H: 0.920 fits nowhere -> new station 3, longer than the target.
-#   D: after C (1) and B (2, through G): station 2 would be 1.060, station 3 1.380 -> new station 4 (0.460).
+#   G: after B (station 2), 0.715 -> station 2.
+#   D: after C (1) and G (2): station 2 would be 1.175, station 3 1.380 -> new station 4 (0.460).
 #   E: after C (1): 0.770 -> station 1.  F: after D (4) and E (1): 0.575 -> station 4.
+# Waiting per piece, from the slowest station (3, 0.920): 0.150, 0.205, 0, 0.345.
 HAND = [
     step("A", "manual", 0.2, []),
     step("B", "machine_held", 0.5, ["A"]),
@@ -132,13 +134,16 @@ def test_the_hand_worked_example_gives_the_stations_derived_by_hand(server: tupl
     body = propose(server, hand)
     figures = numbers(body)
     assert [(s["op_id"], s["allowed_min"], s["weight_min"], s["rank"]) for s in figures["steps"]] == [
-        ("A", *d("0.230", "1.945"), 1), ("B", *d("0.600", "1.175"), 2), ("C", *d("0.300", "1.115"), 3),
-        ("H", *d("0.920", "0.920"), 4), ("D", *d("0.460", "0.575"), 5), ("E", *d("0.240", "0.355"), 6),
-        ("F", *d("0.115", "0.115"), 7),
+        ("A", *d("0.230", "2.060"), 1), ("B", *d("0.600", "1.290"), 2), ("C", *d("0.300", "1.115"), 3),
+        ("H", *d("0.920", "0.920"), 4), ("G", *d("0.115", "0.690"), 5), ("D", *d("0.460", "0.575"), 6),
+        ("E", *d("0.240", "0.355"), 7), ("F", *d("0.115", "0.115"), 8),
     ]
+    assert [(s["op_id"], s["time_basis"], s["bundle_allowed_min"]) for s in body["steps"] if s["op_id"] in "BG"] == [
+        ("B", "per_piece", None), ("G", "per_bundle", "1.38")]
+    assert body["bundle_pieces"] == 12
     assert [(s["number"], s["op_ids"], s["allowed_min"], s["over_target"]) for s in figures["stations"]] == [
         (1, ["A", "C", "E"], Decimal("0.770"), False),
-        (2, ["B"], Decimal("0.600"), False),
+        (2, ["B", "G"], Decimal("0.715"), False),
         (3, ["H"], Decimal("0.920"), True),
         (4, ["D", "F"], Decimal("0.575"), False),
     ]
@@ -147,8 +152,9 @@ def test_the_hand_worked_example_gives_the_stations_derived_by_hand(server: tupl
         {"reason": "station_past_target", "station": 3, "cycle_min": Decimal("0.920"), "over_by_min": Decimal("0.120")},
     ]
     # Exact figures, written as the page shows them: no trailing zeros, no exponent.
-    assert [s["allowed_min"] for s in body["stations"]] == ["0.77", "0.6", "0.92", "0.575"]
-    assert body["left_out"] == [{"op_id": "G", "operation": "Step G", "reason": "per_bundle"}]
+    assert [s["allowed_min"] for s in body["stations"]] == ["0.77", "0.715", "0.92", "0.575"]
+    assert [s["waiting_min"] for s in body["stations"]] == ["0.15", "0.205", "0", "0.345"]
+    assert "left_out" not in body
     assert body["takt"]["takt_min"] == 1.0
     assert body["takt"]["target_cycle_min"] == 0.8
     assert body["moved"] is None
@@ -157,10 +163,10 @@ def test_the_hand_worked_example_gives_the_stations_derived_by_hand(server: tupl
 def test_a_move_that_puts_a_step_before_its_predecessor_is_refused_naming_both(
         server: tuple[str, int], hand: dict[str, Any]) -> None:
     stations = layout(propose(server, hand))
-    # B to station 1 is fine (A is there); C to station 2 too. D to station 1 is not: C is there, but B is in 2.
+    # B to station 1 is fine (A is there); C to station 2 too. D to station 1 is not: C is there, but G is in 2.
     status, body = move(server, hand, stations, "D", 1)
     assert status == 422
-    assert body == {"move_refused": [{"reason": "predecessor_later", "op_id": "D", "station": 1, "other": "B",
+    assert body == {"move_refused": [{"reason": "predecessor_later", "op_id": "D", "station": 1, "other": "G",
                                       "other_station": 2, "to": 1}]}
     # And the other way round: A after B, which follows it.
     status, body = move(server, hand, stations, "A", 2)
@@ -172,23 +178,24 @@ def test_a_move_that_puts_a_step_before_its_predecessor_is_refused_naming_both(
 
 def test_a_move_past_the_target_line_is_made_and_flagged(server: tuple[str, int], hand: dict[str, Any]) -> None:
     stations = layout(propose(server, hand))
-    status, body = move(server, hand, stations, "B", 1)
+    status, body = move(server, hand, stations, "H", 4)
     assert status == 200, body
-    # Station 2 is left empty, dropped, and the rest numbered again.
+    # Station 3 is left empty, dropped, and the rest numbered again.
     figures = numbers(body)
     assert [(s["number"], s["op_ids"], s["allowed_min"]) for s in figures["stations"]] == [
-        (1, ["A", "B", "C", "E"], Decimal("1.370")), (2, ["H"], Decimal("0.920")), (3, ["D", "F"], Decimal("0.575")),
+        (1, ["A", "C", "E"], Decimal("0.770")), (2, ["B", "G"], Decimal("0.715")),
+        (3, ["H", "D", "F"], Decimal("1.495")),
     ]
-    assert {"reason": "station_past_target", "station": 1, "cycle_min": Decimal("1.370"),
-            "over_by_min": Decimal("0.570")} in figures["flags"]
-    assert body["moved"] == {"op_id": "B", "from": 2, "to": 1}
+    assert {"reason": "station_past_target", "station": 3, "cycle_min": Decimal("1.495"),
+            "over_by_min": Decimal("0.695")} in figures["flags"]
+    assert body["moved"] == {"op_id": "H", "from": 3, "to": 3}
 
 
 def test_a_step_can_move_to_a_new_station_at_the_end(server: tuple[str, int], hand: dict[str, Any]) -> None:
     stations = layout(propose(server, hand))
     status, body = move(server, hand, stations, "F", 5)
     assert status == 200, body
-    assert layout(body) == [["A", "C", "E"], ["B"], ["H"], ["D"], ["F"]]
+    assert layout(body) == [["A", "C", "E"], ["B", "G"], ["H"], ["D"], ["F"]]
     assert body["moved"] == {"op_id": "F", "from": 4, "to": 5}
 
 
@@ -204,11 +211,11 @@ def test_without_a_move_the_stations_are_worked_out_again_against_a_new_target(
 
 
 @pytest.mark.parametrize(("stations", "message"), [
-    ([["A", "C", "E"], ["B"], ["H"]], "stations: D, F are in no station"),
-    ([["A", "C", "E", "G"], ["B"], ["H"], ["D", "F"]], "stations: G is a step whose time basis is per bundle, which is left out of the balance"),
-    ([["A", "C", "E", "A"], ["B"], ["H"], ["D", "F"]], "stations: A is in more than one place"),
-    ([["A", "C", "E", "Z"], ["B"], ["H"], ["D", "F"]], "stations: 'Z' is not a step of this sequence"),
-    ([["C", "E"], ["A", "B"], ["H"], ["D", "F"]], "stations: C is in station 1, earlier than A in station 2, which it must follow"),
+    ([["A", "C", "E"], ["B", "G"], ["H"]], "stations: D, F are in no station"),
+    ([["A", "C", "E", "G"], ["B"], ["H"], ["D", "F"]], "stations: G is in station 1, earlier than B in station 2, which it must follow"),
+    ([["A", "C", "E", "A"], ["B", "G"], ["H"], ["D", "F"]], "stations: A is in more than one place"),
+    ([["A", "C", "E", "Z"], ["B", "G"], ["H"], ["D", "F"]], "stations: 'Z' is not a step of this sequence"),
+    ([["C", "E"], ["A", "B", "G"], ["H"], ["D", "F"]], "stations: C is in station 1, earlier than A in station 2, which it must follow"),
 ])
 def test_stations_the_page_could_not_have_sent_are_refused_in_words(
         server: tuple[str, int], hand: dict[str, Any], stations: list[list[str]], message: str) -> None:
@@ -249,7 +256,7 @@ def test_nothing_is_kept(server: tuple[str, int], hand: dict[str, Any], site: Pa
         before = db.execute("SELECT name FROM sqlite_master ORDER BY name").fetchall()
         rows = db.execute("SELECT COUNT(*) FROM sequence").fetchone()
         stations = layout(propose(server, hand))
-        move(server, hand, stations, "B", 1)
+        move(server, hand, stations, "H", 4)
         assert db.execute("SELECT name FROM sqlite_master ORDER BY name").fetchall() == before
         assert db.execute("SELECT COUNT(*) FROM sequence").fetchone() == rows
     finally:
@@ -258,10 +265,10 @@ def test_nothing_is_kept(server: tuple[str, int], hand: dict[str, Any], site: Pa
 
 # The property: no proposed balance ever breaks a predecessor, and every accepted hand move keeps it so, on the shared
 # valid example files and on made-up ones. Checked against the file itself: the predecessors are read from the file,
-# followed through the steps whose time basis is per bundle, not taken from the app's answer.
+# not taken from the app's answer. Every step is balanced, a step per bundle with its share per piece.
 
 def must_follow(data: dict[str, Any]) -> dict[str, set[str]]:
-    """For each per-piece step, every per-piece step before it in the file's predecessors, through per-bundle steps too."""
+    """For each step, every step before it in the file's predecessors, directly or through others."""
     ops = {op["op_id"]: op for op in data["operations"]}
     found: dict[str, set[str]] = {}
 
@@ -269,16 +276,16 @@ def must_follow(data: dict[str, Any]) -> dict[str, set[str]]:
         if name not in found:
             found[name] = set()
             for pred in ops[name]["predecessors"]:
-                found[name] |= before(pred) | ({pred} if ops[pred]["time_basis"] == "per_piece" else set())
+                found[name] |= before(pred) | {pred}
         return found[name]
 
-    return {name: before(name) for name, op in ops.items() if op["time_basis"] == "per_piece"}
+    return {name: before(name) for name in ops}
 
 
 def check(data: dict[str, Any], body: dict[str, Any]) -> None:
     order = must_follow(data)
     where = {op_id: s["number"] for s in body["stations"] for op_id in s["op_ids"]}
-    assert sorted(where) == sorted(order), "every per-piece step sits in exactly one station"
+    assert sorted(where) == sorted(order), "every step sits in exactly one station"
     assert sum(len(s["op_ids"]) for s in body["stations"]) == len(order)
     for name, earlier in order.items():
         for pred in earlier:
@@ -301,7 +308,10 @@ def made_up(seed: int) -> dict[str, Any]:
     return sequence(f"made-up-{seed}", operations, pf=rng.choice([0, 10, 15]), md=rng.choice([0, 5]))
 
 
-SCENARIOS = [TARGET_080, {**TARGET_080, "efficiency_pct": 30}, {**TARGET_080, "demand_pieces": 20}]
+# Bundle sizes whose divisions end (10, 8, 20), so every share is shown exactly and a station's total is the sum of its
+# steps' shown figures; a share whose division does not end is tested on its own (test_bundles.py).
+SCENARIOS = [{**TARGET_080, "bundle_pieces": 10}, {**TARGET_080, "efficiency_pct": 30, "bundle_pieces": 8},
+             {**TARGET_080, "demand_pieces": 20, "bundle_pieces": 20}]
 
 
 CASES = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in VALID} | {f"made-up-{s}": made_up(s) for s in range(25)}
@@ -345,8 +355,9 @@ def test_a_station_that_reaches_the_target_exactly_is_within_it(
         server: tuple[str, int], examples: dict[str, dict[str, Any]]) -> None:
     # product-2-v1: S10 0.230, S20 0.600, S25 0.180 allowed; target 0.41 min (shift 41, demand 100, efficiency 100%).
     # S10 -> station 1; S20 is longer than 0.41 -> station 2, flagged; S25 after S10: (0.230) + (0.180) = 0.410,
-    # exactly the target, so within it -> station 1.
+    # exactly the target, so within it -> station 1. S30, 1.380 per bundle ÷ 12 = 0.115 per piece, after S20 and S25:
+    # station 2 would be 0.715 -> new station 3.
     ref = examples["product-2-v1-shared-predecessor"]
     body = propose(server, ref, {**TARGET_080, "shift_min": 41, "demand_pieces": 100, "efficiency_pct": 100})
-    assert layout(body) == [["S10", "S25"], ["S20"]]
-    assert [s["over_target"] for s in body["stations"]] == [False, True]
+    assert layout(body) == [["S10", "S25"], ["S20"], ["S30"]]
+    assert [s["over_target"] for s in body["stations"]] == [False, True, False]

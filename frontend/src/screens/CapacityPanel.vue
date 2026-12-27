@@ -3,7 +3,7 @@ import type { ActualProblem, Balance } from '@/lib/api'
 import type { ActualForm } from '@/lib/capacity'
 import type { FormulaWords } from '@/lib/formula'
 import { IconAlertTriangle, IconCircleCheck, IconPlus, IconTrash } from '@tabler/icons-vue'
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
@@ -20,6 +20,8 @@ import { percent } from '@/lib/takt'
 const props = defineProps<{ balance: Balance, problems: ActualProblem[] }>()
 const form = defineModel<ActualForm>('actual', { required: true })
 const { t, locale } = useI18n()
+// Element ids of this panel's own, so two models on one page never share one.
+const uid = useId()
 
 const n = (text: string | null) => (text === null ? t('capacity.noLimit') : allowed(text, locale.value))
 const capacity = computed(() => props.balance.capacity)
@@ -43,9 +45,9 @@ function setOff(index: number, value: string | number) {
 </script>
 
 <template>
-  <section aria-labelledby="capacity-heading" class="flex max-w-3xl flex-col gap-4" data-testid="capacity">
+  <section :aria-labelledby="`${uid}-capacity-heading`" class="flex max-w-3xl flex-col gap-4" data-testid="capacity">
     <div>
-      <h3 id="capacity-heading" class="mb-1 text-heading-3">{{ t('capacity.heading') }}</h3>
+      <h3 :id="`${uid}-capacity-heading`" class="mb-1 text-heading-3">{{ t('capacity.heading') }}</h3>
       <p class="text-subtle-foreground">{{ t('capacity.help') }}</p>
     </div>
 
@@ -149,8 +151,8 @@ function setOff(index: number, value: string | number) {
       </dl>
     </form>
 
-    <section aria-labelledby="capacity-math-heading" data-testid="capacity-math">
-      <h4 id="capacity-math-heading" class="text-heading-3">{{ t('capacity.math.heading') }}</h4>
+    <section :aria-labelledby="`${uid}-capacity-math-heading`" data-testid="capacity-math">
+      <h4 :id="`${uid}-capacity-math-heading`" class="text-heading-3">{{ t('capacity.math.heading') }}</h4>
       <p class="text-subtle-foreground">{{ t('calc.mathLead') }}</p>
       <p class="mb-2 text-label font-normal text-subtle-foreground">{{ t('calc.mathRead') }}</p>
       <MathStep v-for="(item, index) in math" :key="index" :index="index + 1" :title="item.title" :result="item.result">

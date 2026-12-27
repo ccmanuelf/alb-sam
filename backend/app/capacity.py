@@ -25,8 +25,8 @@ retrieved 2026-12-10), which is the lowest output. On a tie, the first station.
     pieces per operator per hour  = (line output per hour) ÷ (operators)
 
 Operators are the line's people (the sum over stations). Labour content counts each of a crew's people on its step
-(labour_content in app/staffing.py, the app's rule of 2026-12-27; steps per bundle are left out of the balance for
-now); it is the allowed minutes per piece when every crew is 1. The theoretical output is Islam et al.'s operators
+(labour_content in app/staffing.py, the app's rule of 2026-12-27; a step per bundle counts its share per piece,
+app/balance.py); it is the allowed minutes per piece when every crew is 1. The theoretical output is Islam et al.'s operators
 term (p. 150, above): every operator busy all the time. With one operator per station and every crew 1, at 100%, the
 balance efficiency is Σ station times ÷ (stations × longest station), Han and Park (2025), APEM 20(2), p. 250 (Table 2
 notes), https://www.apem-journal.org/Archives/2025/APEM20-2_239-253.pdf (retrieved 2026-12-10). The forecast applies

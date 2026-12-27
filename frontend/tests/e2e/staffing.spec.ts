@@ -45,8 +45,9 @@ test('operators staff the stations; a rate and a grade change the time for the o
   const balance = page.getByTestId('balance')
   await balance.getByRole('button', { name: 'Propose stations' }).click()
 
-  // Station 1: S10 0.23 + S25 0.18; station 2: S20 0.6. Each gets an operator at 100%, named by the page.
-  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 100%: 0.6 min'])
+  // Station 1: S10 0.23 + S25 0.18; station 2: S20 0.6 + S30 0.115 (1.38 per bundle ÷ 12). Each gets an operator at
+  // 100%, named by the page.
+  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 100%: 0.715 min'])
   await expect(balance.getByTestId('station-people')).toHaveText(['People: 1', 'People: 1'])
   await expect(balance.getByTestId('people-total')).toHaveText('People on the line: 2')
   await expect(balance.getByTestId('station-machines')).toHaveText(['Machines: Lockstitch', 'Machines: Lockstitch'])
@@ -54,16 +55,17 @@ test('operators staff the stations; a rate and a grade change the time for the o
   await expect(balance.getByTestId('machine-row').locator('td')).toHaveText(['Lockstitch', 'S20, S25', '0.78', '0.975', '1'])
   await expect(balance.getByTestId('grade-list').getByTestId('grade-row')).toHaveCount(3)
 
-  // Operator 2 at 80%: 0.6 ÷ 0.8 = 0.75 min, still within the 0.80 line.
+  // Operator 2 at 90%: (0.6 ÷ 0.9) + (0.115 ÷ 0.9) = 0.794... min, shown 0.79, still within the 0.80 line.
   const second = balance.getByTestId('operator-row').nth(1)
-  await second.getByLabel('Rate, %', { exact: true }).fill('80')
-  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 80%: 0.75 min'])
+  await second.getByLabel('Rate, %', { exact: true }).fill('90')
+  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 90%: 0.79 min'])
   await expect(balance.getByTestId('balance-flags')).toHaveCount(0)
 
-  // Grade B on S20 for Operator 2: 0.6 ÷ 0.6 = 1 min, past the 0.80 line by 0.2, flagged and drawn red.
+  // Grade B on S20 for Operator 2: (0.6 ÷ 0.6) + (0.115 ÷ 0.9) = 1.128 min, shown 1.13, past the 0.80 line by 0.33,
+  // flagged and drawn red.
   await balance.getByLabel('Grade of Operator 2 on S20', { exact: true }).selectOption('B')
-  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 80%: 1 min'])
-  await expect(balance.getByTestId('balance-flags').getByRole('listitem')).toHaveText(['Station 2 is at 1 min, past the target cycle line at 0.80 min by 0.2 min.'])
+  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 90%: 1.13 min'])
+  await expect(balance.getByTestId('balance-flags').getByRole('listitem')).toHaveText(['Station 2 is at 1.13 min, past the target cycle line at 0.80 min by 0.33 min.'])
   await expect(balance.getByTestId('station').nth(1)).toContainText('Past the target line')
   await expect.poll(() => stationPixels(page, '--destructive')).toBeGreaterThan(500)
 
@@ -72,17 +74,17 @@ test('operators staff the stations; a rate and a grade change the time for the o
     data: {
       sequence: { key: 'product-2', version: 1 },
       scenario: { shift_min: 60, breaks_min: 0, downtime_min: 0, demand_pieces: 60, efficiency_pct: 80 },
-      stations: [['S10', 'S25'], ['S20']],
-      skill: { operators: [{ name: 'Operator 1', rate_pct: 100, station: 1, grades: {} }, { name: 'Operator 2', rate_pct: 80, station: 2, grades: { S20: 'B' } }] },
+      stations: [['S10', 'S25'], ['S20', 'S30']],
+      skill: { operators: [{ name: 'Operator 1', rate_pct: 100, station: 1, grades: {} }, { name: 'Operator 2', rate_pct: 90, station: 2, grades: { S20: 'B' } }] },
     },
   })
   expect(api.status()).toBe(200)
-  expect((await api.json()).stations.map((station: { cycle_min: string }) => station.cycle_min)).toEqual(['0.41', '1'])
+  expect((await api.json()).stations.map((station: { cycle_min: string }) => station.cycle_min)).toEqual(['0.41', '1.13'])
 
   // A rate of 0 is refused, named; the figures stay those of the last operators the backend took.
   await second.getByLabel('Rate, %', { exact: true }).fill('0')
   await expect(balance.getByTestId('skill-refusal').getByRole('listitem')).toHaveText(['Operator 2: the rate must be more than 0%.'])
-  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 80%: 1 min'])
+  await expect(balance.getByTestId('station-operator')).toHaveText(['Operator 1 at 100%: 0.41 min', 'Operator 2 at 90%: 1.13 min'])
 
   // The math view shows the grade's step with every group bracketed.
   await expect(balance.getByTestId('staffing-math')).toContainText('S20 time for its operator, min = ((Allowed minutes of S20) ÷ ((Grade B, %) ÷ (100)))')

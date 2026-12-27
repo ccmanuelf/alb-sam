@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import type { SequenceFile, SequenceRow, TaktInputs } from '@/lib/api'
-import { IconFileUpload, IconFolderOpen } from '@tabler/icons-vue'
-import { onMounted, ref, watch } from 'vue'
+import type { Balance, SequenceFile, SequenceRow, TaktInputs } from '@/lib/api'
+import type { PlannedModel } from '@/lib/balance'
+import { IconFileUpload, IconFolderOpen, IconStack2, IconX } from '@tabler/icons-vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { api, ApiError } from '@/lib/api'
+import { modelSummary } from '@/lib/balance'
 import StationBalance from '@/screens/StationBalance.vue'
 import TaktScenario from '@/screens/TaktScenario.vue'
 
 // The front door so far: load a sequence file saved by the Sequence builder, see every loaded one, open one, read
 // only, set takt and the target line for it, and balance it into stations. ALB-SAM never edits a sequence. A file that fails the format v1
 // reader is refused, with one line for each problem, each naming the step at fault (SPEC S9, AC1).
+// Each model (SPEC S4, AC5): another loaded sequence can be planned on the open sequence's scenario, and each one is
+// balanced on its own, one after another, with its own stations, chart, people and capacity. The list above them
+// names, model by model, the stations past the target line in that model's own balance; nothing is averaged across
+// models. Opening another sequence starts over with that one alone.
 const { t, locale } = useI18n()
 
 const rows = ref<SequenceRow[] | null>(null)
@@ -20,6 +26,38 @@ const scenario = ref<TaktInputs | null>(null)
 // Another sequence or version starts its scenario fresh (TaktScenario is keyed to it), so its stations wait for it.
 watch(() => shown.value && `${shown.value.sequence.key}-${shown.value.sequence.version}`, () => {
   scenario.value = null
+  models.value = []
+  balances.clear()
+})
+
+// The other models planned on the open sequence's scenario, in the order they were added.
+const models = ref<SequenceRow[]>([])
+// Each model's latest balance, by its key and version; null while it has none.
+const balances = reactive(new Map<string, Balance | null>())
+const keyOf = (row: { key: string, version: number }) => `${row.key}-${row.version}`
+
+function planned(row: SequenceRow): boolean {
+  return Boolean(shown.value && keyOf(row) === keyOf(shown.value.sequence)) || models.value.some(model => keyOf(model) === keyOf(row))
+}
+
+function addModel(row: SequenceRow) {
+  if (!planned(row))
+    models.value = [...models.value, row]
+}
+
+function removeModel(row: SequenceRow) {
+  models.value = models.value.filter(model => keyOf(model) !== keyOf(row))
+  balances.delete(keyOf(row))
+}
+
+const summary = computed(() => {
+  if (!shown.value || !models.value.length)
+    return []
+  const all: PlannedModel[] = [
+    { name: shown.value.sequence.product_name, version: shown.value.sequence.version, balance: balances.get(keyOf(shown.value.sequence)) ?? null },
+    ...models.value.map(model => ({ name: model.product_name, version: model.version, balance: balances.get(keyOf(model)) ?? null })),
+  ]
+  return modelSummary(all, t)
 })
 const refusal = ref<string[]>([])
 const refusedName = ref('')
@@ -119,9 +157,14 @@ onMounted(list)
               <td><StatusChip :tone="row.status === 'released' ? 'success' : 'neutral'" :label="t(`sequences.statusWord.${row.status}`)" /></td>
               <td class="num">{{ row.steps }}</td>
               <td>
-                <button type="button" class="obtn" :aria-label="t('sequences.openNamed', { name: row.product_name, n: row.version })" @click="open(row)">
-                  <IconFolderOpen class="ic" aria-hidden="true" />{{ t('sequences.open') }}
-                </button>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="obtn" :aria-label="t('sequences.openNamed', { name: row.product_name, n: row.version })" @click="open(row)">
+                    <IconFolderOpen class="ic" aria-hidden="true" />{{ t('sequences.open') }}
+                  </button>
+                  <button v-if="shown && !planned(row)" type="button" class="obtn" :aria-label="t('sequences.addModelNamed', { name: row.product_name, n: row.version })" data-testid="add-model" @click="addModel(row)">
+                    <IconStack2 class="ic" aria-hidden="true" />{{ t('sequences.addModel') }}
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -158,17 +201,40 @@ onMounted(list)
 
     <!-- Keyed to the opened sequence and version, so opening another one starts its scenario fresh. -->
     <TaktScenario v-if="shown" :key="`${shown.sequence.key}-${shown.sequence.version}`" @worked="scenario = $event" />
+
+    <section v-if="summary.length" aria-labelledby="models-heading" class="max-w-3xl" data-testid="models">
+      <h2 id="models-heading" class="mb-1 text-heading-3">{{ t('models.heading') }}</h2>
+      <p class="mb-2 text-subtle-foreground">{{ t('models.help') }}</p>
+      <ul class="flex flex-col gap-1" role="status">
+        <li v-for="(line, index) in summary" :key="index" :class="{ over: line.over }" data-testid="model-line">{{ line.text }}</li>
+      </ul>
+    </section>
+
     <StationBalance
       v-if="shown"
       :key="`balance-${shown.sequence.key}-${shown.sequence.version}`"
       :sequence="{ key: shown.sequence.key, version: shown.sequence.version }"
       :scenario="scenario"
+      :title="models.length ? t('models.model', { name: shown.sequence.product_name, n: shown.sequence.version }) : undefined"
+      @balanced="balances.set(keyOf(shown.sequence), $event)"
     />
+    <div v-for="model in models" :key="`model-${keyOf(model)}`" class="flex flex-col gap-3" data-testid="model">
+      <button type="button" class="obtn self-start" :aria-label="t('models.removeNamed', { name: model.product_name, n: model.version })" data-testid="remove-model" @click="removeModel(model)">
+        <IconX class="ic" aria-hidden="true" />{{ t('models.remove') }}
+      </button>
+      <StationBalance
+        :sequence="{ key: model.key, version: model.version }"
+        :scenario="scenario"
+        :title="t('models.model', { name: model.product_name, n: model.version })"
+        @balanced="balances.set(keyOf(model), $event)"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
 th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { font-weight: 600; color: var(--muted-foreground); }
+.over { font-weight: 600; color: var(--destructive); }
 .refused { border: 1px solid var(--warning-line); background: var(--warning-soft); border-radius: 12px; padding: 10px 14px; }
 </style>

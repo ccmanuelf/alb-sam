@@ -42,8 +42,8 @@ efficiency; here the scenario's available minutes stand for B × 60. The page's 
 8 hours at 70%, gives 1.07 machines (tests/test_staffing.py). The unattended run time term is not Sarkar's: it is added
 per SPEC S6. Unattended run time (machine_run_min) keeps the machine busy but not the operator, so it counts toward
 machine time and not toward any station's time; it is added as the file gives it, with no allowance. Steps whose time
-basis is per bundle are left out, as in the stations. Whole machines are machines needed rounded up, worked out from the
-exact machines needed, never from the shown figure: this is the app's rule, decided with the owner on 2026-12-27, kept
+basis is per bundle count their share per piece, as in the stations. Whole machines are machines needed rounded up,
+worked out from the exact machines needed, never from the shown figure: this is the app's rule, decided with the owner on 2026-12-27, kept
 in whole_machines alone.
 
 Every figure is worked as fractions. One whose decimal ends is given in full, trailing zeros dropped; one whose
@@ -250,10 +250,11 @@ def drop_stray_grades(skill: Skill, stations: list[list[int]], operations: list[
     return dropped
 
 
-def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, Any]], allowed: list[Decimal],
-          target: Decimal, scenario: dict[str, Any], per_piece: list[int]) -> dict[str, Any]:
-    """Each station's operators, the time for each, its cycle, people and machine types; the line's people; the
-    machines. A grade on a step outside its operator's station is dropped first (drop_stray_grades)."""
+def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, Any]], allowed: list[Fraction],
+          run: list[Fraction], target: Fraction, scenario: dict[str, Any], steps: list[int]) -> dict[str, Any]:
+    """Each station's operators, the time for each, its cycle, waiting, people and machine types; the line's people;
+    the machines. `allowed` and `run` are each step's minutes per piece (a step per bundle's share of its bundle's,
+    app/balance.py). A grade on a step outside its operator's station is dropped first (drop_stray_grades)."""
     dropped = drop_stray_grades(skill, stations, operations)
     by_station: dict[int, list[dict[str, Any]]] = {}
     for op in skill.operators:
@@ -262,6 +263,7 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
     grade_pct = {grade["name"]: grade["_pct"] for grade in skill.grades}
     goal = Fraction(target)
     shown = []
+    cycles: list[Fraction] = []
     for number, members in enumerate(stations, start=1):
         # The page's operators for this station, in list order; with none named, one operator at 100%.
         workers: list[dict[str, Any] | None] = list(by_station.get(number, [])) or [None]
@@ -297,6 +299,7 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
             tool = operations[i].get("machine_tool")
             if tool is not None and tool not in tools:
                 tools.append(tool)
+        cycles.append(cycle)
         shown.append({
             "operators": timed,
             "cycle_min": figure(cycle),
@@ -310,18 +313,24 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
             "machine_tools": tools,
         })
 
+    # Imbalance as waiting (SPEC S5): each station waits, per piece, the slowest station's cycle less its own.
+    slowest = max(cycles, default=Fraction(0))
+    for station, cycle in zip(shown, cycles, strict=True):
+        station["waiting_min"] = figure(slowest - cycle)
+        station["waiting_min_value"] = float(slowest - cycle)
+
     demand = Fraction(exact(scenario["inputs"]["demand_pieces"]))
     available = Fraction(exact(scenario["available_min"]))
     efficiency = Fraction(exact(scenario["efficiency"]))
     machines: dict[str, dict[str, Any]] = {}
-    for i in per_piece:
+    for i in steps:
         tool = operations[i].get("machine_tool")
         if tool is None:
             continue
         entry = machines.setdefault(tool, {"op_ids": [], "allowed": Fraction(0), "run": Fraction(0)})
         entry["op_ids"].append(operations[i]["op_id"])
         entry["allowed"] += Fraction(allowed[i])
-        entry["run"] += Fraction(exact(operations[i].get("machine_run_min", 0)))
+        entry["run"] += run[i]
     table = []
     for tool, entry in machines.items():
         piece = entry["allowed"] + entry["run"]

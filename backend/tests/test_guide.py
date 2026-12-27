@@ -29,8 +29,8 @@ INPUT_WORDS = {
 UNITS = {"shift_min": "min", "breaks_min": "min", "downtime_min": "min", "efficiency_pct": "%",
          "demand_pieces": {"en": "pieces", "es": "piezas"}}
 RESULT_WORDS = {
-    "en": {"available time": "available_min", "takt": "takt_min", "target cycle": "target_cycle_min"},
-    "es": {"tiempo disponible": "available_min", "takt": "takt_min", "ciclo objetivo": "target_cycle_min"},
+    "en": {"available time": "available_min", "takt": "takt_min", "target cycle": "target_cycle_min", "pitch": "pitch_min"},
+    "es": {"tiempo disponible": "available_min", "takt": "takt_min", "ciclo objetivo": "target_cycle_min", "pitch": "pitch_min"},
 }
 # How each guide says a scenario is refused before any division.
 REFUSED = {"en": "refused before any division", "es": "se rechaza antes de cualquier división"}
@@ -101,7 +101,7 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["load", "takt", "stations", "skill", "capacity"]
+        assert list(sections) == ["load", "takt", "stations", "skill", "capacity", "bundles", "models"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -145,11 +145,11 @@ def test_a_loading_example_in_the_guide_is_what_the_reader_answers(
 # guide uses for what it states, and how it writes a move, a made-and-flagged move and a refused one.
 STATIONS = {
     "en": {"settings": r"personal and fatigue (?P<pf>{n})%, machine delay (?P<md>{n})%", "target": "target cycle",
-           "allowed": "allowed", "weight": "weight", "station": "station", "left_out": "left out:",
+           "allowed": "allowed", "weight": "weight", "station": "station",
            "move": r"move (?P<step>\w+) to station (?P<to>\d+)", "flagged": "made and flagged past the target line: ",
            "refused": r"refused: (?P<other>\w+), in station (?P<at>\d+), must follow (?P<step>\w+)"},
     "es": {"settings": r"personal y por fatiga (?P<pf>{n})%, demoras de máquina (?P<md>{n})%", "target": "ciclo objetivo",
-           "allowed": "permitidos", "weight": "peso", "station": "estación", "left_out": "fuera:",
+           "allowed": "permitidos", "weight": "peso", "station": "estación",
            "move": r"mover (?P<step>\w+) a la estación (?P<to>\d+)",
            "flagged": "se hace y se señala más allá de la línea objetivo: ",
            "refused": r"se rechaza: (?P<other>\w+), en la estación (?P<at>\d+), debe ir después de (?P<step>\w+)"},
@@ -226,10 +226,8 @@ def test_the_stations_proposal_in_the_guide_is_what_the_app_proposes(
     assert weight == {s["op_id"]: Decimal(s["weight_min"]) for s in body["steps"]}
     assert parse_stations(parts, language) == [(s["number"], s["op_ids"], Decimal(s["allowed_min"]))
                                                for s in body["stations"]]
-    left_out = next(p for p in parts if p.startswith(words["left_out"]))
-    assert left_out[len(words["left_out"]):].strip().split(", ") == [s["op_id"] for s in body["left_out"]]
     # Every part is one of those, so nothing the guide states goes unchecked.
-    assert len(parts) == 4 + len(body["stations"])
+    assert len(parts) == 3 + len(body["stations"])
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -487,3 +485,125 @@ def test_islams_published_example_in_the_guide_is_what_the_app_works_out(server:
     assert cap["inputs"]["operators"] == int(given["operators"])
     assert [cap["actual"]["scenario_pct"], cap["actual"]["global_pct"]] == [
         as_decimal_text(stated[g], language) for g in ("scen", "glob")]
+
+
+# The bundles and waiting section. A bundle example builds a line of one step per bundle with the basic minutes and
+# personal and fatigue allowance it states, balances it at the bundle size it states, and compares the step's allowed
+# minutes per bundle and per piece with the guide's. The waiting example balances the stations example's file and
+# compares each station's waiting.
+BUNDLES = {
+    "en": {"given": r"A step per bundle of (?P<basic>{n}) basic min, personal and fatigue (?P<pf>{n})%, bundle size (?P<bundle>\d+) pieces",
+           "result": r"allowed (?P<bundle_min>{n}) min per bundle; (?P<piece>{n}) min per piece",
+           "waiting_given": r"The stations of example 1 in Stations and hand moves \(bundle size (?P<bundle>\d+) pieces\)",
+           "waits": r"station (?P<n>\d+) waits (?P<min>{n}) min"},
+    "es": {"given": r"Un paso por bulto de (?P<basic>{n}) min básicos, personal y por fatiga (?P<pf>{n})%, tamaño de bulto (?P<bundle>\d+) piezas",
+           "result": r"permitidos (?P<bundle_min>{n}) min por bulto; (?P<piece>{n}) min por pieza",
+           "waiting_given": r"Las estaciones del ejemplo 1 de Estaciones y movimientos a mano \(tamaño de bulto (?P<bundle>\d+) piezas\)",
+           "waits": r"la estación (?P<n>\d+) espera (?P<min>{n}) min"},
+}
+
+
+def built_line(server: tuple[str, int], key: str, operations: list[dict[str, Any]], pf: float = 0) -> dict[str, Any]:
+    """A sequence of the given steps, loaded through the real route, its allowances pf% and no machine delay."""
+    template = json.loads(sorted((REPO / "format" / "examples" / "valid").glob("*.json"))[0].read_text(encoding="utf-8"))
+    template["sequence"].update({"key": key, "version": 1, "based_on_version": None, "status": "draft"})
+    template["settings"].update({"personal_fatigue_percent": pf, "machine_delay_percent": 0})
+    template["operations"] = [{"step": 10 * (n + 1), "phase": "assembly", "method": "typed", "time_basis": "per_piece",
+                               "source": "entered", "kind": "manual", **op} for n, op in enumerate(operations)]
+    template.pop("flags", None)
+    status, body = post(server, "/api/sequences", json.dumps(template).encode())
+    assert status == 201, body
+    return {"key": key, "version": 1}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", ["twelve", "six"])
+def test_a_bundle_example_in_the_guide_is_what_the_app_spreads(server: tuple[str, int], language: str, name: str) -> None:
+    example = guide(language)["sections"]["bundles"]["examples"][name]
+    given = re.fullmatch(BUNDLES[language]["given"].format(n=NUMBER), example["given"])
+    assert given, f"{language}: cannot read the {name} example {example['given']!r}"
+    stated = re.fullmatch(BUNDLES[language]["result"].format(n=NUMBER), example["result"])
+    assert stated, f"{language}: cannot read the {name} result {example['result']!r}"
+    ref = built_line(server, f"guide-bundle-{name}-{language}", [{
+        "op_id": "B1", "operation": "Tie the bundle", "kind": "bundle_handling", "predecessors": [],
+        "time_basis": "per_bundle", "basic_time_min": number(given["basic"], language)}], pf=number(given["pf"], language))
+    status, body = post(server, "/api/balance", json.dumps({"sequence": ref, "scenario": {
+        **ROOMY, "bundle_pieces": int(given["bundle"])}}).encode())
+    assert status == 200, body
+    step = body["steps"][0]
+    assert Decimal(step["bundle_allowed_min"]) == Decimal(as_decimal_text(stated["bundle_min"], language))
+    assert Decimal(step["allowed_min"]) == Decimal(as_decimal_text(stated["piece"], language))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_waiting_example_in_the_guide_is_what_the_app_shows(
+        server: tuple[str, int], loaded: set[str], language: str) -> None:
+    example = guide(language)["sections"]["bundles"]["examples"]["waiting"]
+    given = re.fullmatch(BUNDLES[language]["waiting_given"], example["given"])
+    assert given, f"{language}: cannot read {example['given']!r}"
+    _, request, _ = proposed(server, loaded, language)
+    status, body = post(server, "/api/balance", json.dumps({
+        **request, "scenario": {**request["scenario"], "bundle_pieces": int(given["bundle"])}}).encode())
+    assert status == 200, body
+    stated = [re.fullmatch(BUNDLES[language]["waits"].format(n=NUMBER), part) for part in example["result"].split("; ")]
+    assert all(stated), f"{language}: cannot read {example['result']!r}"
+    assert [(int(m["n"]), Decimal(as_decimal_text(m["min"], language))) for m in stated] == [
+        (s["number"], Decimal(s["waiting_min"])) for s in body["stations"]]
+
+
+# The models and pitch section. The overload example builds each model it states, as steps in a row (allowances 0%,
+# so allowed minutes are the basic minutes), balances each on the scenario it states, and compares what the app flags
+# for each model; the pitch example sends its scenario through the takt route.
+MODELS = {
+    "en": {"model": r"model (?P<n>\d+): steps in a row of (?P<steps>{n}(?: and {n})+) allowed min",
+           "steps": " and ", "over": r"model (?P<n>\d+): station (?P<s>\d+) past the target line by (?P<by>{n}) min",
+           "within": r"model (?P<n>\d+): no station past the target line", "packout": r"pack-out (?P<q>\d+) pieces"},
+    "es": {"model": r"modelo (?P<n>\d+): pasos seguidos de (?P<steps>{n}(?: y {n})+) min permitidos",
+           "steps": " y ", "over": r"modelo (?P<n>\d+): estación (?P<s>\d+) más allá de la línea objetivo por (?P<by>{n}) min",
+           "within": r"modelo (?P<n>\d+): ninguna estación más allá de la línea objetivo", "packout": r"empaque (?P<q>\d+) piezas"},
+}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_models_example_in_the_guide_is_what_the_app_flags(server: tuple[str, int], language: str) -> None:
+    example = guide(language)["sections"]["models"]["examples"]["overload"]
+    words = MODELS[language]
+    scenario_text, *model_texts = example["given"].split("; ")
+    scenario = parse_given(scenario_text, language)
+    answers = {}
+    for text in model_texts:
+        model = re.fullmatch(words["model"].format(n=NUMBER), text)
+        assert model, f"{language}: cannot read the model {text!r}"
+        minutes = [number(v, language) for v in model["steps"].split(words["steps"])]
+        ref = built_line(server, f"guide-model-{model['n']}-{language}", [
+            {"op_id": f"M{k}", "operation": f"Step {k}", "predecessors": [f"M{k - 1}"] if k else [], "basic_time_min": m}
+            for k, m in enumerate(minutes)])
+        status, body = post(server, "/api/balance", json.dumps({"sequence": ref, "scenario": scenario}).encode())
+        assert status == 200, body
+        answers[int(model["n"])] = body
+    assert len(answers) == 2
+    for part in example["result"].split("; "):
+        over = re.fullmatch(words["over"].format(n=NUMBER), part)
+        within = re.fullmatch(words["within"], part)
+        assert over or within, f"{language}: cannot read {part!r}"
+        body = answers[int((over or within)["n"])]
+        flagged = [(f["station"], Decimal(f["over_by_min"])) for f in body["flags"] if f["reason"] == "station_past_target"]
+        if over:
+            assert flagged == [(int(over["s"]), Decimal(as_decimal_text(over["by"], language)))]
+        else:
+            assert flagged == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_pitch_example_in_the_guide_is_what_the_app_works_out(server: tuple[str, int], language: str) -> None:
+    example = guide(language)["sections"]["models"]["examples"]["lexicon"]
+    *scenario_parts, packout_text = example["given"].split(", ")
+    packout = re.fullmatch(MODELS[language]["packout"], packout_text)
+    assert packout, f"{language}: cannot read {packout_text!r}"
+    inputs = {**parse_given(", ".join(scenario_parts), language), "packout_pieces": int(packout["q"])}
+    status, body = post(server, "/api/takt", json.dumps(inputs).encode())
+    assert status == 200, body
+    expected = parse_result(example["result"], language)
+    assert set(expected) == {"takt_min", "pitch_min"}
+    for key, value in expected.items():
+        assert body[key] == value, f"{language}: the guide says {key} = {value}, the app gives {body[key]}"
