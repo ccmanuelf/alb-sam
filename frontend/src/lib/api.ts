@@ -75,19 +75,92 @@ export interface BalanceStep {
   allowed_min: string
   weight_min: string
   rank: number
+  /** The people the step needs: the file's crew_size, 1 when it gives none. */
+  crew_size: number
+  machine_tool: string | null
+  machine_run_min: string
+}
+
+/** One step of a station, timed for the station's operator (backend/app/staffing.py). */
+export interface OperatorStep {
+  op_id: string
+  /** The operator's grade on this step, or null when the step is worked at the operator's rate. */
+  grade: string | null
+  /** The grade's or rate's percent the step is divided by. */
+  pct: string
+  /**
+   * Minutes for the operator: exact decimal text, or, where the division does not end, rounded half up to 2 decimals.
+   */
+  operator_min: string
+  /** The same minutes as an exact-enough number, for drawing: a rounded figure is never drawn at its rounded digits. */
+  operator_min_value: number
 }
 
 export interface BalanceStation {
   number: number
   op_ids: string[]
   allowed_min: string
+  /** Past the target line on the time for its operator. */
   over_target: boolean
   over_by_min: string
+  /** The operator who works it, or null: then it is worked at 100%. */
+  operator: string | null
+  rate_pct: string
+  operator_min: string
+  /** The same minutes as an exact-enough number, for drawing. */
+  operator_min_value: number
+  steps_operator: OperatorStep[]
+  /** The largest crew among its steps. */
+  people: number
+  machine_tools: string[]
+}
+
+/** One machine type's count: ((machine time per piece) × (demand)) ÷ ((available time) × (planned efficiency)). */
+export interface MachineCount {
+  machine_tool: string
+  op_ids: string[]
+  allowed_min: string
+  run_min: string
+  piece_min: string
+  needed: string
+  whole: number
+}
+
+/** A grade from the editable list: its name and the percent of the hourly target it stands for. */
+export interface Grade {
+  name: string
+  pct: number | null
+}
+
+/** An operator as the page keeps and sends it; station null when it works no station. */
+export interface Operator {
+  name: string
+  rate_pct: number | null
+  station: number | null
+  grades: Record<string, string>
+}
+
+export interface Skill {
+  grades: Grade[]
+  operators: Operator[]
+}
+
+/** What the backend refused in the operators or the grade list, named, worded by the page. */
+export interface SkillProblem {
+  field: 'operator' | 'grade'
+  index: number
+  name: string | null
+  input: 'name' | 'rate_pct' | 'pct' | 'grade' | 'station'
+  reason: 'blank' | 'not_text' | 'too_long' | 'repeated' | 'not_a_number' | 'not_positive' | 'over_200' | 'taken' | 'grade_not_in_list' | 'not_a_step'
+  op_id?: string
+  grade?: string | null
+  station?: number
+  other?: string
 }
 
 export type BalanceFlag =
   | { reason: 'step_longer_than_target', op_id: string, station: number, allowed_min: string }
-  | { reason: 'station_past_target', station: number, allowed_min: string, over_by_min: string }
+  | { reason: 'station_past_target', station: number, operator_min: string, over_by_min: string }
 
 /** Stations by ranked positional weight (backend/app/balance.py), worked out by the backend, in minutes. */
 export interface Balance {
@@ -99,6 +172,21 @@ export interface Balance {
   flags: BalanceFlag[]
   left_out: { op_id: string, operation: string, reason: 'per_bundle' }[]
   moved: { op_id: string, from: number, to: number } | null
+  people_total: number
+  machines: MachineCount[]
+  machine_inputs: { demand_pieces: string, available_min: string, efficiency: string }
+  grades: Grade[]
+  /** The operators as sent, each with its station after the move or proposal. */
+  operators: Operator[]
+  /** Each grade dropped because its step is no longer in its operator's station. */
+  grades_dropped: DroppedGrade[]
+}
+
+/** A grade the backend dropped: its step is no longer in the station of the operator who had it. */
+export interface DroppedGrade {
+  operator: string
+  op_id: string
+  grade: string
 }
 
 /** A hand move the backend refused: it would put a step in an earlier station than one it must follow. */
@@ -112,7 +200,7 @@ export interface MoveProblem {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = []) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = []) {
     super(messages.join('; '))
   }
 }
@@ -129,7 +217,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
         : Array.isArray(body?.detail)
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
-    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [], Array.isArray(body?.move_refused) ? body.move_refused : [])
+    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [], Array.isArray(body?.move_refused) ? body.move_refused : [], Array.isArray(body?.skill_refused) ? body.skill_refused : [])
   }
   return body as T
 }
@@ -151,18 +239,19 @@ export const api = {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(inputs),
   }),
-  // Stations proposed for a loaded sequence against its scenario. Worked out and answered, never kept.
-  balance: (sequence: SequenceRef, scenario: TaktInputs) => call<Balance>('/api/balance', {
+  // Stations proposed for a loaded sequence against its scenario, with the page's operators and grades when given.
+  // Worked out and answered, never kept. A refused rate, grade or name comes back as ApiError, in `skillRefused`.
+  balance: (sequence: SequenceRef, scenario: TaktInputs, skill?: Skill) => call<Balance>('/api/balance', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sequence, scenario }),
+    body: JSON.stringify({ sequence, scenario, ...(skill ? { skill } : {}) }),
   }),
   // The page's stations worked out again, after one hand move when `move` is given (`to` one past the last station
   // makes a new one). A refused move comes back as ApiError, its problems in `moveRefused`.
-  restation: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], move?: { op_id: string, to: number }) =>
+  restation: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], move?: { op_id: string, to: number }, skill?: Skill) =>
     call<Balance>('/api/balance/stations', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sequence, scenario, stations, ...(move ? { move } : {}) }),
+      body: JSON.stringify({ sequence, scenario, stations, ...(move ? { move } : {}), ...(skill ? { skill } : {}) }),
     }),
 }

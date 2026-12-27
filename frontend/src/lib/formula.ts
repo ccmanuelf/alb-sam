@@ -11,6 +11,8 @@ export interface Quantity {
   value: number
   /** Decimals it is shown with. Leave out for a number shown as it is. */
   decimals?: number
+  /** The number as written elsewhere (a backend's figure, "0.83"), shown in place of the value when given. */
+  text?: string
 }
 
 export type Operator = '+' | '−' | '×' | '÷'
@@ -97,7 +99,7 @@ function render(term: Term, words: FormulaWords, withNumbers: boolean): Part[] {
     const q = term.quantity
     return [
       { type: 'text', text: '(' },
-      withNumbers ? { type: 'number', text: showNumber(q.value, q.decimals) } : { type: 'name', text: q.label },
+      withNumbers ? { type: 'number', text: q.text ?? showNumber(q.value, q.decimals) } : { type: 'name', text: q.label },
       { type: 'text', text: ')' },
     ]
   }

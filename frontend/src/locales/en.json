@@ -184,11 +184,108 @@
       "newStation": "New station",
       "howToMove": "To move a step on the chart, click its segment, then another station's bar or New station.",
       "selected": "{step} selected, in station {n}: click another station's bar, or New station, to move it there. Escape, or a click on it again, clears the selection.",
-      "axis": "Allowed minutes per piece",
-      "aria": "Stacked chart: {count} stations, each bar its steps' allowed minutes, with takt at {takt} min and the target cycle line at {target} min.",
-      "keyBars": "Each bar is a station, its steps stacked; a red bar is past the target line",
+      "axis": "Minutes per piece for the operator",
+      "aria": "Stacked chart: {count} stations, each bar its steps' minutes for the station's operator, with takt at {takt} min and the target cycle line at {target} min.",
+      "keyBars": "Each bar is a station, its steps stacked at their minutes for its operator; a red bar is past the target line",
       "keyTarget": "Solid line: target cycle, {value} min"
     }
+  },
+  "staffing": {
+    "heading": "Operators, crews and machines",
+    "help": "One operator works each station, at a performance rate, 100% unless you change it, or at a grade on a step where you pick one. The chart and the target-line flag use each station's time for its operator. Nothing here is saved.",
+    "operatorsHeading": "Operators",
+    "operatorName": "Operator",
+    "rate": "Rate, %",
+    "station": "Station",
+    "noStation": "No station",
+    "remove": "Remove",
+    "removeNamed": "Remove {name}",
+    "addOperator": "Add an operator",
+    "defaultName": "Operator {n}",
+    "operatorN": "Operator row {n}",
+    "gradeN": "Grade row {n}",
+    "gradesHeading": "Grades",
+    "gradesHelp": "The percent of the hourly target an operator reaches on a step at that grade. The list starts at A 100%, B 60% and C 40% (ILO); edit it to suit your plant.",
+    "gradeName": "Grade",
+    "gradePct": "Percent of target, %",
+    "addGrade": "Add a grade",
+    "gradeCol": "Grade",
+    "atRate": "At the rate",
+    "operatorCol": "Min for operator",
+    "gradeFor": "Grade of {name} on {step}",
+    "stationOperator": "{name} at {rate}%: {value} min",
+    "noOperator": "No operator named, at 100%: {value} min",
+    "people": "People: {n}",
+    "machinesAt": "Machines: {tools}",
+    "peopleTotal": "People on the line: {n}",
+    "machinesHeading": "Machines",
+    "machinesHelp": "For each machine type the steps name: its steps' allowed minutes plus their unattended run time, against the demand, available time and planned efficiency above. A step with no machine type needs no machine.",
+    "machineCol": "Machine type",
+    "stepsCol": "Steps",
+    "pieceCol": "Machine min per piece",
+    "neededCol": "Machines needed",
+    "wholeCol": "Whole machines",
+    "noMachines": "No step in the stations names a machine type.",
+    "roundNote": "A figure whose division does not end is rounded half up to 2 decimals; whole machines and the target-line flag are worked from the exact value.",
+    "refused": "These operators and grades were not used; the figures below are from the last ones that were:",
+    "problem": {
+      "operator": {
+        "name": {
+          "blank": "{who}: enter a name.",
+          "not_text": "{who}: the name is not text.",
+          "too_long": "{who}: the name is over 100 characters.",
+          "repeated": "{who}: another operator has this name."
+        },
+        "rate_pct": {
+          "blank": "{who}: enter a rate. A blank is not read as 0.",
+          "not_a_number": "{who}: the rate is not a number.",
+          "not_positive": "{who}: the rate must be more than 0%.",
+          "over_200": "{who}: the rate cannot be over 200%."
+        },
+        "station": {
+          "taken": "{who}: station {station} already has {other}."
+        },
+        "grade": {
+          "grade_not_in_list": "{who}: grade {grade} on {step} is not in the grade list.",
+          "not_a_step": "{who}: {step} is not a step in the stations."
+        }
+      },
+      "grade": {
+        "name": {
+          "blank": "{who}: enter a name.",
+          "not_text": "{who}: the name is not text.",
+          "too_long": "{who}: the name is over 100 characters.",
+          "repeated": "{who}: another grade has this name."
+        },
+        "pct": {
+          "blank": "{who}: enter a percent. A blank is not read as 0.",
+          "not_a_number": "{who}: the percent is not a number.",
+          "not_positive": "{who}: the percent must be more than 0%.",
+          "over_200": "{who}: the percent cannot be over 200%."
+        }
+      }
+    },
+    "math": {
+      "heading": "The math behind operators, crews and machines",
+      "stepTime": "{step} time for its operator, min",
+      "allowed": "Allowed minutes of {step}",
+      "ratePct": "Rate, %",
+      "gradePct": "Grade {grade}, %",
+      "stationTime": "Station {n} time for its operator, min",
+      "crew": "Crew of {step}",
+      "people": "Station {n} people",
+      "stationResult": "{value} min, {people} people",
+      "piece": "Machine time per piece, {tool}, min",
+      "allowedOf": "Allowed minutes of its steps",
+      "runOf": "Run minutes of its steps",
+      "needed": "Machines needed, {tool}",
+      "whole": "Whole machines, {tool}",
+      "machineResult": "{value} needed, {whole} whole",
+      "rules": "A station's people are the largest crew among its steps, and the line's people the sum over its stations; the rate and grades are the named operator's. Run time counts toward machine time, not the operator's."
+    },
+    "droppedGrade": "{name}'s grade {grade} on {step} was dropped: the step is no longer in {name}'s station.",
+    "clearedGrade": "Grade {grade} was renamed or removed, so the marks that used it were cleared: {marks}.",
+    "mark": "{name} on {step}"
   },
   "guide": {
     "open": "Guide",
@@ -282,6 +379,50 @@
             "given": "The stations of example 1; move S10 to station 2",
             "result": "refused: S25, in station 1, must follow S10",
             "source": "This app's SPEC, scenario S3 and AC3"
+          }
+        }
+      },
+      "skill": {
+        "title": "Skill, crews and machines",
+        "body": {
+          "skill": "One operator works each station at a rate, 100% unless changed, or a grade per step, from an editable list (A 100%, B 60%, C 40% of the hourly target). The chart and target-line flag use each station's time for its operator; stations are proposed on allowed minutes. An operator moves with its station. A grade on a step that leaves that station is dropped; renaming or deleting a grade clears its marks; the page says so.",
+          "crews": "A crew is 1 person when the file gives none. A station's people are its largest crew; the line's, the sum.",
+          "machines": "Run time busies the machine, not the operator. Whole machines: exact machines needed, rounded up. A non-ending division shows rounded half up to 2 decimals.",
+          "refused": "Refused, named: a rate or grade of 0% or less, or over 200%; a blank; a grade not in the list; a repeated name; a station given two operators. Nothing is saved."
+        },
+        "formulas": {
+          "step": "Step time for its operator, min = ((Allowed minutes) ÷ ((Grade on the step, or else Rate, %) ÷ (100)))",
+          "station": "Station time for its operator, min = (sum of (Step time for its operator, min))",
+          "people": "Station people = larger of ((Crew of each step))",
+          "piece": "Machine time per piece, min = ((Allowed minutes of its steps) + (Run minutes of its steps))",
+          "needed": "Machines needed = (((Machine time per piece, min) × (Demand, pieces)) ÷ ((Available time, min) × (Planned efficiency, as a decimal)))",
+          "whole": "Whole machines = round up of ((Machines needed))"
+        },
+        "examples": {
+          "sarkar": {
+            "given": "One machine type, Lockstitch, its steps 0.45 allowed min and 0 min run time; shift 480 min, breaks 0 min, planned downtime 0 min, demand 800 pieces, planned efficiency 70%",
+            "result": "machine time 0.45 min per piece; machines needed 1.07; whole machines 2",
+            "source": "Prasanta Sarkar, “How to Calculate Machine Requirements for Sewing Operations?”, Online Clothing Study, https://www.onlineclothingstudy.com/2011/10/how-to-calculate-machine-requirement.html, retrieved 2026-12-27, Example #1: (800 × 0.45) ÷ (480 × 70%) = 1.07 machines. The 2 whole machines are this app's rule, rounding up, decided with the owner on 2026-12-27"
+          },
+          "machines": {
+            "given": "One machine type, Lockstitch, its steps 6 allowed min and 1.25 min run time; shift 480 min, breaks 0 min, planned downtime 0 min, demand 400 pieces, planned efficiency 65%",
+            "result": "machine time 7.25 min per piece; machines needed 9.29; whole machines 10",
+            "source": "Worked from the formula in Prasanta Sarkar, “How to Calculate Machine Requirements for Sewing Operations?”, Online Clothing Study, https://www.onlineclothingstudy.com/2011/10/how-to-calculate-machine-requirement.html, retrieved 2026-12-27: machines = (A × C) ÷ (B × 60 × D); not a published answer. The run time term is this app's SPEC, scenario S6, not Sarkar's; rounding up to whole machines and showing 9.29 rounded half up are this app's rules, decided with the owner on 2026-12-27"
+          },
+          "grade": {
+            "given": "A step of 0.6 allowed min, its operator at grade B (60%)",
+            "result": "time for its operator 1 min",
+            "source": "ILO Factory Improvement Toolset, “Setting new lines: Sewing room operations”, 2019, p. 17, Table 2, https://asiagarmenthub.net/resources/2021/sl4-setting-new-lines-sewing-room-operations-pdfen.pdf, retrieved 2026-12-10; the grade list: this app's SPEC, decision D6"
+          },
+          "rate": {
+            "given": "A station of 0.6 allowed min, its operator's rate 80%",
+            "result": "time for its operator 0.75 min",
+            "source": "This app's SPEC, decision D6 (the owner's, 2026-12-26): a performance rate per operator, 100% by default"
+          },
+          "crew": {
+            "given": "A station whose steps need crews of 2 and 1",
+            "result": "2 people",
+            "source": "This app's SPEC, scenario S6: people come from crew size; the largest crew per station is this app's rule, decided with the owner on 2026-12-27"
           }
         }
       }

@@ -101,7 +101,7 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["load", "takt", "stations"]
+        assert list(sections) == ["load", "takt", "stations", "skill"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -260,3 +260,113 @@ def test_a_hand_move_in_the_guide_is_what_the_app_answers(
         assert status == 422, moved
         assert [(p["op_id"], p["other"], p["other_station"]) for p in moved["move_refused"]] == [
             (refused["step"], refused["other"], int(refused["at"]))]
+
+
+# The skill, crews and machines section: each example builds the line it states (its allowances 0%, so allowed minutes
+# are the basic minutes it gives), sends it through the real routes and compares the app's answer with the guide's.
+SKILL = {
+    "en": {
+        "machines": r"One machine type, (?P<tool>\w+), its steps (?P<allowed>{n}) allowed min and (?P<run>{n}) min run time; (?P<scenario>.+)",
+        "machines_result": r"machine time (?P<piece>{n}) min per piece; machines needed (?P<needed>{n}); whole machines (?P<whole>\d+)",
+        "grade": r"A step of (?P<allowed>{n}) allowed min, its operator at grade (?P<grade>\w+) \((?P<pct>{n})%\)",
+        "rate": r"A station of (?P<allowed>{n}) allowed min, its operator's rate (?P<rate>{n})%",
+        "time": r"time for its operator (?P<min>{n}) min",
+        "crew": r"A station whose steps need crews of (?P<a>\d+) and (?P<b>\d+)",
+        "people": r"(?P<people>\d+) people",
+    },
+    "es": {
+        "machines": r"Un tipo de máquina, (?P<tool>\w+), sus pasos (?P<allowed>{n}) min permitidos y (?P<run>{n}) min de marcha; (?P<scenario>.+)",
+        "machines_result": r"tiempo de máquina (?P<piece>{n}) min por pieza; máquinas necesarias (?P<needed>{n}); máquinas enteras (?P<whole>\d+)",
+        "grade": r"Un paso de (?P<allowed>{n}) min permitidos, su operario en el grado (?P<grade>\w+) \((?P<pct>{n})%\)",
+        "rate": r"Una estación de (?P<allowed>{n}) min permitidos, el ritmo de su operario (?P<rate>{n})%",
+        "time": r"tiempo para su operario (?P<min>{n}) min",
+        "crew": r"Una estación cuyos pasos necesitan cuadrillas de (?P<a>\d+) y (?P<b>\d+)",
+        "people": r"(?P<people>\d+) personas",
+    },
+}
+# A scenario whose target line holds every step of these small examples in one station: takt 10.00 min at 100%.
+ROOMY = {"shift_min": 600, "breaks_min": 0, "downtime_min": 0, "demand_pieces": 60, "efficiency_pct": 100}
+
+
+def skill_example(language: str, name: str) -> tuple[dict[str, str], re.Match[str], str]:
+    example = guide(language)["sections"]["skill"]["examples"][name]
+    found = re.fullmatch(SKILL[language][name].format(n=NUMBER), example["given"])
+    assert found, f"{language}: cannot read the {name} example {example['given']!r}"
+    return example, found, example["result"]
+
+
+def skill_line(server: tuple[str, int], key: str, operations: list[dict[str, Any]]) -> dict[str, Any]:
+    template = json.loads(sorted((REPO / "format" / "examples" / "valid").glob("*.json"))[0].read_text(encoding="utf-8"))
+    template["sequence"].update({"key": key, "version": 1, "based_on_version": None, "status": "draft"})
+    template["settings"].update({"personal_fatigue_percent": 0, "machine_delay_percent": 0})
+    template["operations"] = [{"step": 10 * (n + 1), "phase": "assembly", "method": "typed", "time_basis": "per_piece",
+                               "source": "entered", "kind": "manual", **op} for n, op in enumerate(operations)]
+    template.pop("flags", None)
+    status, body = post(server, "/api/sequences", json.dumps(template).encode())
+    assert status == 201, body
+    return {"key": key, "version": 1}
+
+
+def as_decimal_text(text: str, language: str) -> str:
+    return text.replace(",", ".") if language == "es" else text
+
+
+for _words in SKILL.values():
+    # Sarkar's published example and the worked K-06 check read the same way.
+    _words["sarkar"] = _words["machines"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", ["sarkar", "machines"])
+def test_a_machines_example_in_the_guide_is_what_the_app_counts(server: tuple[str, int], language: str, name: str) -> None:
+    example, given, result = skill_example(language, name)
+    ref = skill_line(server, f"guide-{name}-{language}", [{
+        "op_id": "M1", "operation": "Machine step", "kind": "machine_held", "predecessors": [],
+        "machine_tool": given["tool"], "basic_time_min": number(given["allowed"], language),
+        "machine_run_min": number(given["run"], language)}])
+    status, body = post(server, "/api/balance", json.dumps({"sequence": ref,
+                                                            "scenario": parse_given(given["scenario"], language)}).encode())
+    assert status == 200, body
+    stated = re.fullmatch(SKILL[language]["machines_result"].format(n=NUMBER), result)
+    assert stated, f"{language}: cannot read the machines result {result!r}"
+    [machine] = body["machines"]
+    assert machine["machine_tool"] == given["tool"]
+    assert (machine["piece_min"], machine["needed"], machine["whole"]) == (
+        as_decimal_text(stated["piece"], language), as_decimal_text(stated["needed"], language), int(stated["whole"]))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", ["grade", "rate"])
+def test_a_skill_example_in_the_guide_is_the_time_the_app_gives_the_operator(
+        server: tuple[str, int], language: str, name: str) -> None:
+    example, given, result = skill_example(language, name)
+    ref = skill_line(server, f"guide-{name}-{language}", [{
+        "op_id": "S1", "operation": "Step", "predecessors": [], "basic_time_min": number(given["allowed"], language)}])
+    if name == "grade":
+        operator = {"name": "Operator 1", "rate_pct": 100, "station": 1, "grades": {"S1": given["grade"]}}
+    else:
+        operator = {"name": "Operator 1", "rate_pct": number(given["rate"], language), "station": 1}
+    status, body = post(server, "/api/balance", json.dumps({"sequence": ref, "scenario": ROOMY,
+                                                            "skill": {"operators": [operator]}}).encode())
+    assert status == 200, body
+    if name == "grade":
+        # The guide's percent is the built-in list's for that grade.
+        assert {g["name"]: g["pct"] for g in body["grades"]}[given["grade"]] == number(given["pct"], language)
+    stated = re.fullmatch(SKILL[language]["time"].format(n=NUMBER), result)
+    assert stated, f"{language}: cannot read the {name} result {result!r}"
+    assert body["stations"][0]["operator_min"] == as_decimal_text(stated["min"], language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_crew_example_in_the_guide_is_the_people_the_app_counts(server: tuple[str, int], language: str) -> None:
+    example, given, result = skill_example(language, "crew")
+    ref = skill_line(server, f"guide-crew-{language}", [
+        {"op_id": "S1", "operation": "Step one", "predecessors": [], "basic_time_min": 0.1, "crew_size": int(given["a"])},
+        {"op_id": "S2", "operation": "Step two", "predecessors": ["S1"], "basic_time_min": 0.1, "crew_size": int(given["b"])},
+    ])
+    status, body = post(server, "/api/balance", json.dumps({"sequence": ref, "scenario": ROOMY}).encode())
+    assert status == 200, body
+    assert len(body["stations"]) == 1, "the example's steps stand in one station"
+    stated = re.fullmatch(SKILL[language]["people"], result)
+    assert stated, f"{language}: cannot read the crew result {result!r}"
+    assert body["stations"][0]["people"] == int(stated["people"])

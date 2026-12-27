@@ -24,8 +24,11 @@ Nothing here is kept: the page sends the stations back with each move.
 
 Allowed minutes come from app/allowances.py, the Sequence builder's rule kept here as an exact copy, so a step gives
 the same allowed minutes in both apps. They are exact decimals, never rounded, and station minutes and weights are
-their exact sums; every figure goes out as decimal text with no trailing zeros and never an exponent. Crews, machine
-counts, skills and rates come later (SPEC S6, S7); here a station is its steps' allowed minutes.
+their exact sums; every figure goes out as decimal text with no trailing zeros and never an exponent. Each station's
+operator, the time for that operator, its people and the line's machines come from app/staffing.py (SPEC S6, D6): the
+page sends its operators and grade list with the stations, and an operator moves with its station. A station is
+proposed on allowed minutes; it is flagged past the target line on the time for its operator. Rates and costs come
+later (SPEC S7).
 """
 
 import heapq
@@ -35,6 +38,7 @@ from typing import Any
 from app.allowances import allowed_minutes, exact, exact_arithmetic
 from app.allowances import text as exact_text
 from app.sequence_file import read_sequence
+from app.staffing import Malformed, Skill, read_skill, renumber, staff
 from app.takt import takt
 
 
@@ -121,6 +125,7 @@ class _Line:
         self.ranked = sorted((i for i in range(len(operations)) if per_piece[i]), key=lambda i: (-weight[i], position[i]))
         self.rank = {i: n + 1 for n, i in enumerate(self.ranked)}
         self.left_out = [i for i in order if not per_piece[i]]
+        self.per_piece = [i for i in range(len(operations)) if per_piece[i]]
 
 
 def _topological(operations: list[dict[str, Any]], index: dict[str, int]) -> list[int]:
@@ -163,30 +168,28 @@ def _propose(line: _Line, target: Decimal) -> list[list[int]]:
 
 
 def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], stations: list[list[int]],
-            moved: dict[str, Any] | None) -> dict[str, Any]:
+            moved: dict[str, Any] | None, skill: Skill) -> dict[str, Any]:
     target = exact(scenario["target_cycle_min"])
     ops = line.operations
+    stations = [sorted(members, key=line.rank.__getitem__) for members in stations]
+    staffed = staff(skill, stations, ops, line.allowed, target, scenario, line.per_piece)
     shown, flags = [], []
-    for number, members in enumerate(stations, start=1):
-        members = sorted(members, key=line.rank.__getitem__)
+    for number, (members, crew) in enumerate(zip(stations, staffed["stations"], strict=True), start=1):
         with exact_arithmetic():
             total = sum((line.allowed[i] for i in members), Decimal(0))
-            over_by = total - target
-        over = total > target
         shown.append({
             "number": number,
             "op_ids": [ops[i]["op_id"] for i in members],
             "allowed_min": exact_text(total),
-            "over_target": over,
-            "over_by_min": exact_text(over_by) if over else "0",
+            **crew,
         })
         for i in members:
             if line.allowed[i] > target:
                 flags.append({"reason": "step_longer_than_target", "op_id": ops[i]["op_id"], "station": number,
                               "allowed_min": exact_text(line.allowed[i])})
-        if over:
-            flags.append({"reason": "station_past_target", "station": number, "allowed_min": exact_text(total),
-                          "over_by_min": exact_text(over_by)})
+        if crew["over_target"]:
+            flags.append({"reason": "station_past_target", "station": number, "operator_min": crew["operator_min"],
+                          "over_by_min": crew["over_by_min"]})
     return {
         "sequence": {"key": data["sequence"]["key"], "version": data["sequence"]["version"]},
         "takt": scenario,
@@ -200,12 +203,21 @@ def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], station
             "allowed_min": exact_text(line.allowed[i]),
             "weight_min": exact_text(line.weight[i]),
             "rank": line.rank[i],
+            "crew_size": ops[i].get("crew_size", 1),
+            "machine_tool": ops[i].get("machine_tool"),
+            "machine_run_min": exact_text(exact(ops[i].get("machine_run_min", 0))),
         } for i in line.ranked],
         "stations": shown,
         "flags": flags,
         "left_out": [{"op_id": ops[i]["op_id"], "operation": ops[i]["operation"], "reason": "per_bundle"}
                      for i in line.left_out],
         "moved": moved,
+        "people_total": staffed["people_total"],
+        "machines": staffed["machines"],
+        "machine_inputs": staffed["machine_inputs"],
+        "grades": staffed["grades"],
+        "operators": staffed["operators"],
+        "grades_dropped": staffed["grades_dropped"],
     }
 
 
@@ -226,13 +238,24 @@ def _whole(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _skill(body: dict[str, Any], line: _Line) -> Skill:
+    try:
+        return read_skill(body.get("skill"), {line.operations[i]["op_id"]: i for i in line.ranked})
+    except Malformed as exc:
+        raise BadRequest(exc.errors) from exc
+
+
 def propose(body: Any, file_text: Any) -> dict[str, Any]:
-    """The proposed stations. `file_text` is a callable giving the loaded file's text for a key and version."""
+    """The proposed stations. `file_text` is a callable giving the loaded file's text for a key and version. An
+    operator keeps its station number; one past the last proposed station is left with none."""
     body = _body(body, ("sequence", "scenario"))
     scenario = takt(body["scenario"])
     data = read_sequence(file_text(body["sequence"]["key"], body["sequence"]["version"]))
     line = _Line(data)
-    return _answer(data, line, scenario, _propose(line, exact(scenario["target_cycle_min"])), None)
+    skill = _skill(body, line)
+    stations = _propose(line, exact(scenario["target_cycle_min"]))
+    renumber(skill, None, len(stations))
+    return _answer(data, line, scenario, stations, None, skill)
 
 
 def restation(body: Any, file_text: Any) -> dict[str, Any]:
@@ -242,15 +265,17 @@ def restation(body: Any, file_text: Any) -> dict[str, Any]:
     data = read_sequence(file_text(body["sequence"]["key"], body["sequence"]["version"]))
     line = _Line(data)
     stations = _stations(body["stations"], line)
+    skill = _skill(body, line)
     where = _where(stations)
     conflicts = [problem for i in line.ranked for problem in _conflicts(line, where, i)]
     if conflicts:
         raise BadRequest([f"stations: {p['op_id']} is in station {p['station']}, earlier than {p['other']} in station"
                           f" {p['other_station']}, which it must follow" for p in conflicts if p["reason"] == "predecessor_later"])
-    moved = None
+    moved, mapping = None, None
     if body.get("move") is not None:
-        stations, moved = _move(body["move"], line, stations)
-    return _answer(data, line, scenario, stations, moved)
+        stations, moved, mapping = _move(body["move"], line, stations)
+    renumber(skill, mapping, len(stations))
+    return _answer(data, line, scenario, stations, moved, skill)
 
 
 def _stations(raw: Any, line: _Line) -> list[list[int]]:
@@ -303,7 +328,8 @@ def _conflicts(line: _Line, where: dict[int, int], i: int) -> list[dict[str, Any
     return found
 
 
-def _move(raw: Any, line: _Line, stations: list[list[int]]) -> tuple[list[list[int]], dict[str, Any]]:
+def _move(raw: Any, line: _Line, stations: list[list[int]]) -> tuple[list[list[int]], dict[str, Any], list[int | None]]:
+    """The stations after the move, the move as made, and each old station's new number (None: emptied, dropped)."""
     if not isinstance(raw, dict) or not isinstance(raw.get("op_id"), str) or not _whole(raw.get("to")):
         raise BadRequest(["move: must name a step (op_id) and a station number (to)"])
     i = line.index.get(raw["op_id"])
@@ -321,4 +347,6 @@ def _move(raw: Any, line: _Line, stations: list[list[int]]) -> tuple[list[list[i
         raise MoveRefused(problems)
     kept = [members for members in after if members]
     final = next(s for s, members in enumerate(kept) if i in members) + 1
-    return kept, {"op_id": line.operations[i]["op_id"], "from": start, "to": final}
+    numbers = [n for n in range(len(after)) if after[n]]
+    mapping = [numbers.index(n) + 1 if after[n] else None for n in range(len(stations))]
+    return kept, {"op_id": line.operations[i]["op_id"], "from": start, "to": final}, mapping

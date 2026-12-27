@@ -14,8 +14,15 @@ file (basic minutes plus the personal and fatigue allowance, and the machine del
 stacked chart with takt and the target line and a list of stations with their steps and totals. A step can be moved by
 hand to another station or a new one, on the chart itself or with a form for the keyboard: a move that would put a step
 before one it must follow is refused, naming both steps, and one that takes a station past the target line is made and
-flagged. Steps whose time basis is per bundle are left out for now, with a note, and balances are not saved. People,
-machines and capacity come next.
+flagged. Steps whose time basis is per bundle are left out for now, with a note, and balances are not saved. Each
+station has an operator with a performance rate, 100% unless changed, and may have a grade on a step from an editable
+list that starts at A 100%, B 60% and C 40% of the hourly target; a station's time for its operator, (allowed minutes)
+÷ (grade, or else rate), is what the chart and the target-line flag use. A station's people are the largest crew size
+among its steps. For each machine type, machines needed = (machine time per piece × demand) ÷ (available
+time × planned efficiency), Prasanta Sarkar's formula (Online Clothing Study), with unattended run time added toward
+the machine and not the operator (SPEC S6, not Sarkar's). Whole machines are the exact machines needed rounded up, and
+a figure is shown exactly, or rounded half up to 2 decimals when its division does not end; these two and the crew rule
+are the app's rules, decided with the owner on 2026-12-27. Capacity comes next.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
@@ -99,6 +106,14 @@ gráfica apilada con el takt y la línea objetivo y una lista de estaciones con 
 a mano a otra estación o a una nueva, en la gráfica misma o con un formulario para el teclado: un movimiento que pondría
 un paso antes de uno que debe ir primero se rechaza, nombrando ambos pasos, y uno que lleva una estación más allá de la
 línea objetivo se hace y se señala. Los pasos cuya base de tiempo es por bulto quedan fuera por ahora, con una nota, y
-los balanceos no se guardan. Las personas, las máquinas y la capacidad llegan
-después. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+los balanceos no se guardan. Cada estación tiene un operario con un ritmo de desempeño, 100% salvo que se cambie, y
+puede tener un grado en un paso, de una lista editable que empieza en A 100%, B 60% y C 40% de la meta por hora; el
+tiempo de la estación para su operario, (minutos permitidos) ÷ (grado, o si no ritmo), es el que usan la gráfica y el
+señalamiento de la línea objetivo. Las personas de una estación son la cuadrilla más grande entre sus pasos. Para cada tipo de máquina, máquinas necesarias = (tiempo de máquina por pieza × demanda) ÷ (tiempo disponible ×
+eficiencia planeada), la fórmula de Prasanta Sarkar (Online Clothing Study), con el tiempo de marcha sin atención
+sumado a la máquina y no al operario (SPEC S6, no de Sarkar). Las máquinas enteras son las máquinas necesarias exactas
+redondeadas hacia arriba, y una cifra se muestra exacta, o redondeada a 2 decimales, la mitad hacia arriba, cuando su
+división no termina; estas dos y la regla de cuadrillas son reglas de la aplicación, decididas con el propietario el
+2026-12-27. La capacidad
+llega después. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

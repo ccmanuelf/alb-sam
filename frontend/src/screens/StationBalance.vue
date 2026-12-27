@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import type { Balance, MoveProblem, SequenceRef, TaktInputs } from '@/lib/api'
+import type { Balance, MoveProblem, SequenceRef, Skill, SkillProblem, TaktInputs } from '@/lib/api'
+import type { GradeRow, OperatorRow } from '@/lib/staffing'
 import { IconAlertTriangle, IconArrowsExchange, IconLayoutColumns } from '@tabler/icons-vue'
 import { useEventListener } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 import Field from '@/components/shared/Field.vue'
 import { api, ApiError } from '@/lib/api'
 import { allowed, chartAction, flagText, refusalText, stackedChart } from '@/lib/balance'
+import { droppedText, gradeRows, skillRequest, staffed, withoutDropped } from '@/lib/staffing'
 import { minutes } from '@/lib/takt'
+import StaffingPanel from '@/screens/StaffingPanel.vue'
 
 // Stations for the open sequence against its takt scenario (SPEC S3, D2, AC3). The backend proposes them by ranked
 // positional weight and works out every figure (backend/app/balance.py); a hand move goes through the backend too,
@@ -17,7 +20,11 @@ import { minutes } from '@/lib/takt'
 // target line. A step is moved on the chart itself: a click on its segment selects it, a click on another station's
 // bar or on the new-station column moves it there (lib/balance.ts, chartAction). A canvas can't be reached by keyboard,
 // so the form below the chart makes the same move for the keyboard and a screen reader, through the same route.
-// Nothing is kept: the stations last while the page is open, and the page sends them with each move.
+// Nothing is kept: the stations last while the page is open, and the page sends them with each move, with its operators
+// and grade list (StaffingPanel), so every figure for an operator, people and machines is the backend's too. After a
+// proposal or a move, a station with no operator gets one (lib/staffing.ts, staffed); an edit to the operators or the
+// grades works the same stations out again shortly after the typing pauses. A grade the backend drops, because its
+// step is no longer in its operator's station, is taken off the operator's row too, and the page says so.
 const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null }>()
 const { t, locale } = useI18n()
 
@@ -25,22 +32,49 @@ const balance = ref<Balance | null>(null)
 const refused = ref<MoveProblem[]>([])
 const failure = ref<string[]>([])
 const movedNote = ref('')
+const droppedNote = ref<string[]>([])
 const pending = ref(false)
 const moveStep = ref('')
 const moveTo = ref('')
 // The step selected on the chart, to be moved by the next click on another station's bar.
 const selected = ref<string | null>(null)
+const operators = ref<OperatorRow[]>([])
+// The grade list, from the backend's built-in one at the first answer (SPEC D6); sent once the page holds it.
+const grades = ref<GradeRow[]>([])
+const gradesHeld = ref(false)
+const skillProblems = ref<SkillProblem[]>([])
 let asked = 0
+let againAfter = false
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function skill(): Skill {
+  const request = skillRequest(grades.value, operators.value)
+  return gradesHeld.value ? request : { operators: request.operators } as Skill
+}
+
+// After the stations change, each operator takes the station the backend moved it to, and every station gets one.
+// `sent` is the operator rows as they were when the request went out, so each answer is matched to its own row.
+function restaff(answer: Balance, sent: OperatorRow[]) {
+  if (!gradesHeld.value) {
+    grades.value = gradeRows(answer.grades)
+    gradesHeld.value = true
+  }
+  operators.value = staffed(operators.value, sent, answer.operators, answer.stations.length, n => t('staffing.defaultName', { n }))
+}
 
 function failed(error: unknown) {
   return error instanceof ApiError ? error.messages : [t('sequences.unreachable')]
 }
 
-async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => void) {
+// A proposal or a move may put the stations elsewhere, so a selection made on the old ones ends there, and the chart
+// and the move form wait for its answer. Working the same stations out again (a new scenario, an edit to the operators
+// or the grades) is quiet: the stations stay, so the selection does too, and nothing waits on it.
+async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => void, quiet = false) {
   const mine = ++asked
-  // Any new answer may put the stations elsewhere, so a selection made on the old ones ends here.
-  selected.value = null
-  pending.value = true
+  if (!quiet) {
+    selected.value = null
+    pending.value = true
+  }
   try {
     const answer = await work()
     if (mine !== asked)
@@ -48,17 +82,29 @@ async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => vo
     balance.value = answer
     refused.value = []
     failure.value = []
+    skillProblems.value = []
     after?.(answer)
+    if (answer.grades_dropped.length) {
+      operators.value = withoutDropped(operators.value, answer.grades_dropped)
+      droppedNote.value = droppedText(answer.grades_dropped, t)
+    }
   }
   catch (error) {
     if (mine !== asked)
       return
     refused.value = error instanceof ApiError ? error.moveRefused : []
-    failure.value = refused.value.length ? [] : failed(error)
+    skillProblems.value = error instanceof ApiError ? error.skillRefused : []
+    failure.value = refused.value.length || skillProblems.value.length ? [] : failed(error)
   }
   finally {
-    if (mine === asked)
+    if (mine === asked) {
       pending.value = false
+      // Asked again while a proposal or a move was out: done now, with the stations that answer gave.
+      if (againAfter) {
+        againAfter = false
+        again()
+      }
+    }
   }
 }
 
@@ -66,8 +112,10 @@ function propose() {
   if (!props.scenario)
     return
   const scenario = props.scenario
+  const sent = operators.value.slice()
   movedNote.value = ''
-  ask(() => api.balance(props.sequence, scenario))
+  droppedNote.value = []
+  ask(() => api.balance(props.sequence, scenario, skill()), answer => restaff(answer, sent))
 }
 
 // One move, from the form or from the chart, through the backend's route.
@@ -76,8 +124,11 @@ function send(opId: string, to: number) {
     return
   const scenario = props.scenario
   const stations = balance.value.stations.map(station => station.op_ids)
+  const sent = operators.value.slice()
   movedNote.value = ''
-  ask(() => api.restation(props.sequence, scenario, stations, { op_id: opId, to }), (answer) => {
+  droppedNote.value = []
+  ask(() => api.restation(props.sequence, scenario, stations, { op_id: opId, to }, skill()), (answer) => {
+    restaff(answer, sent)
     if (answer.moved)
       movedNote.value = t('balance.moved', { step: answer.moved.op_id, to: answer.moved.to })
     moveTo.value = ''
@@ -108,16 +159,49 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
 // A changed scenario keeps the stations and works them out again against the new target line; Propose again starts
 // over. While the scenario is refused above, the stations wait for it.
-watch(() => props.scenario, (scenario) => {
-  if (scenario && balance.value) {
-    const stations = balance.value.stations.map(station => station.op_ids)
-    ask(() => api.restation(props.sequence, scenario, stations))
+function again() {
+  // Never in place of a proposal or a move still out, which would drop its answer: after it instead.
+  if (pending.value) {
+    againAfter = true
+    return
   }
+  if (props.scenario && balance.value) {
+    const scenario = props.scenario
+    const stations = balance.value.stations.map(station => station.op_ids)
+    ask(() => api.restation(props.sequence, scenario, stations, undefined, skill()), undefined, true)
+  }
+}
+
+watch(() => props.scenario, again, { deep: true })
+// An edit to the operators or the grades: asked again shortly after the typing pauses.
+watch([operators, grades], () => {
+  clearTimeout(timer)
+  timer = setTimeout(again, 200)
 }, { deep: true })
+onBeforeUnmount(() => clearTimeout(timer))
+
+// The operator who works a station, and that operator's grade on one of its steps ('' for none: the step is worked at
+// the operator's rate). A grade picked here is the station's operator's, on that step.
+function operatorAt(number: number): OperatorRow | undefined {
+  return operators.value.find(op => op.station === number)
+}
+
+function setGrade(number: number, opId: string, grade: string) {
+  const operator = operatorAt(number)
+  if (!operator)
+    return
+  const marks = { ...operator.grades }
+  if (grade)
+    marks[opId] = grade
+  else
+    delete marks[opId]
+  operator.grades = marks
+}
 
 const chart = computed(() => (balance.value ? stackedChart(balance.value, t, locale.value, selected.value) : null))
 const flags = computed(() => (balance.value ? balance.value.flags.map(flag => flagText(flag, balance.value!, t, locale.value)) : []))
 const steps = computed(() => new Map((balance.value?.steps ?? []).map(step => [step.op_id, step])))
+const timed = computed(() => new Map((balance.value?.stations ?? []).flatMap(station => station.steps_operator.map(line => [line.op_id, line] as const))))
 const stationOf = computed(() => new Map((balance.value?.stations ?? []).flatMap(station => station.op_ids.map(id => [id, station.number] as const))))
 const targets = computed(() => {
   const count = balance.value?.stations.length ?? 0
@@ -199,6 +283,7 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
           </ul>
         </div>
         <p v-if="movedNote" role="status" class="mt-3" data-testid="moved-note">{{ movedNote }}</p>
+        <p v-for="(line, index) in droppedNote" :key="index" role="status" class="mt-1" data-testid="dropped-note">{{ line }}</p>
       </form>
 
       <div class="flex max-w-3xl flex-col gap-4" data-testid="station-list">
@@ -207,6 +292,11 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
             <span data-testid="station-total">{{ t('balance.stationTotal', { n: station.number, value: allowed(station.allowed_min, locale) }) }}</span>
             <StatusChip v-if="station.over_target" tone="danger" chip :label="t('balance.pastTarget')" />
           </h3>
+          <p class="mb-1 flex flex-wrap gap-x-4 text-label font-normal">
+            <span data-testid="station-operator">{{ station.operator ? t('staffing.stationOperator', { name: station.operator, rate: allowed(station.rate_pct, locale), value: allowed(station.operator_min, locale) }) : t('staffing.noOperator', { value: allowed(station.operator_min, locale) }) }}</span>
+            <span data-testid="station-people">{{ t('staffing.people', { n: station.people }) }}</span>
+            <span v-if="station.machine_tools.length" data-testid="station-machines">{{ t('staffing.machinesAt', { tools: station.machine_tools.join(', ') }) }}</span>
+          </p>
           <div class="overflow-x-auto">
             <table class="w-full text-left">
               <thead>
@@ -215,6 +305,8 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
                   <th scope="col">{{ t('sequences.operation') }}</th>
                   <th scope="col" class="num">{{ t('balance.allowedCol') }}</th>
                   <th scope="col" class="num">{{ t('balance.weightCol') }}</th>
+                  <th scope="col" class="num">{{ t('staffing.operatorCol') }}</th>
+                  <th scope="col">{{ t('staffing.gradeCol') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -223,6 +315,20 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
                   <td>{{ steps.get(id)?.operation }}</td>
                   <td class="num">{{ allowed(steps.get(id)?.allowed_min ?? '0', locale) }}</td>
                   <td class="num">{{ allowed(steps.get(id)?.weight_min ?? '0', locale) }}</td>
+                  <td class="num" data-testid="step-operator-min">{{ allowed(timed.get(id)?.operator_min ?? '0', locale) }}</td>
+                  <td>
+                    <select
+                      class="pick grade"
+                      :value="operatorAt(station.number)?.grades[id] ?? ''"
+                      :disabled="!operatorAt(station.number)"
+                      :aria-label="t('staffing.gradeFor', { name: operatorAt(station.number)?.name ?? t('staffing.noStation'), step: id })"
+                      data-testid="grade-pick"
+                      @change="setGrade(station.number, id, ($event.target as HTMLSelectElement).value)"
+                    >
+                      <option value="">{{ t('staffing.atRate') }}</option>
+                      <option v-for="grade in grades" :key="grade.name" :value="grade.name">{{ grade.name }}</option>
+                    </select>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -233,6 +339,8 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
       <p v-if="balance.left_out.length" class="max-w-3xl" data-testid="left-out">
         {{ t('balance.leftOut', { steps: balance.left_out.map(step => step.op_id).join(', ') }) }}
       </p>
+
+      <StaffingPanel v-model:operators="operators" v-model:grades="grades" :balance="balance" :problems="skillProblems" />
     </div>
   </section>
 </template>
@@ -246,4 +354,5 @@ tr.chosen td { background: var(--primary-soft); }
 .refused { border: 1px solid var(--warning-line); background: var(--warning-soft); border-radius: 12px; padding: 10px 14px; }
 .pick { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); padding: 0 8px; }
 .pick:disabled { opacity: 0.5; cursor: not-allowed; }
+.pick.grade { min-height: 32px; min-width: 88px; }
 </style>
