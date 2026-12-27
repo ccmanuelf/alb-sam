@@ -1,8 +1,9 @@
 # ALB-SAM
 
 Line balancing and capacity from an operation sequence: takt, stations, people, machines and output.
-This repository is at its first piece, the reader for the shared sequence file; the app itself comes in later
-pull requests.
+The app is being built in pieces, in the order the build plan sets: the reader for the shared sequence file is in,
+the web app it lives in is set up, and its screens come in later pull requests. What it will do, and how it is
+checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -19,15 +20,41 @@ the Sequence builder, and copy its `backend/tests/test_sequence_file.py` too, ke
 assertion messages that point to the Sequence builder. The values in `format/examples/` are made up to show the
 format; none of them was measured.
 
-## Run the tests
+## Install, run and test
+
+You need Node.js at a version `frontend/package.json` allows, Python 3.13 and uv.
 
 ```bash
-python3 -m venv backend/.venv
-backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-dev.txt
-backend/.venv/bin/python -m pytest backend
+cd backend
+uv venv .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.txt
+.venv/bin/python -m pytest
+
+cd ../frontend
+npm ci
+npm run test:browser-install
+npm run typecheck
+npm test
+npm run test:e2e
 ```
 
-Python 3.13. To run the copy check locally too, set `OWNER_CHECKSUMS_URL` as `.github/workflows/checks.yml` does.
+To run the copy check too, set `OWNER_CHECKSUMS_URL` before `pytest`, as `.github/workflows/checks.yml` does.
+
+To run the app, build the page and start the backend, then open http://127.0.0.1:8721:
+
+```bash
+cd frontend
+npm run build
+npm run backend
+```
+
+`npm run test:e2e` builds the page and starts the real backend itself, so stop your own backend first. The two ports
+are set in `.env.example`: copy it to `.env` at the repository's root to change them.
+
+`backend/requirements*.txt` are generated from the `.in` files, in `backend/`, with
+`uv pip compile requirements-dev.in --python-version 3.13 --universal --generate-hashes --exclude-newer "<two weeks ago>" -o requirements-dev.txt`
+(and the same for `requirements.in`). `DOCS-SOURCES.md` lists every direct dependency in `frontend/package.json` and `backend/*.in` and its docs, as
+`frontend/tests/unit/docs-sources.test.ts` checks.
 
 ## Licence
 
@@ -37,7 +64,8 @@ MIT. Made by Manuel Campos.
 
 # ALB-SAM (español)
 
-Balanceo de línea y capacidad a partir de una secuencia de operaciones. Este repositorio va en su primera pieza:
-el lector del archivo de secuencia, una copia exacta del formato del
-[Sequence builder](https://github.com/ccmanuelf/sequence-builder), revisada por una prueba. La aplicación llega
-en pull requests posteriores. Pruebas: los tres comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
+Balanceo de línea y capacidad a partir de una secuencia de operaciones. La aplicación se construye por
+piezas: ya están el lector del archivo de secuencia, una copia exacta del formato del
+[Sequence builder](https://github.com/ccmanuelf/sequence-builder) revisada por una prueba, y la aplicación web que lo
+usa; sus pantallas llegan en pull requests posteriores. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
