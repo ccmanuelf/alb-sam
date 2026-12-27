@@ -1,8 +1,8 @@
 """SPEC AC1 through the real wiring: HTTP to the API, the API to SQLite, and back, on the shared example files.
 
 A sequence file that fails the format v1 reader is refused with messages naming each step; a valid one loads.
-ALB-SAM never edits a sequence: a loaded version is kept as it came. Each test loads what it needs, so any one of
-them can run alone.
+ALB-SAM never edits a sequence: a loaded version is kept as it came. Every valid example is loaded once, by a module
+fixture, and each test asks for it, so any one of them can run alone.
 """
 
 import http.client
@@ -30,10 +30,16 @@ def call(server: tuple[str, int], method: str, path: str, body: bytes | None = N
         connection.close()
 
 
-def load(server: tuple[str, int], path: Path) -> int:
-    status, _ = call(server, "POST", "/api/sequences", path.read_bytes())
-    assert status in (200, 201)
-    return status
+@pytest.fixture(scope="module")
+def loaded(server: tuple[str, int]) -> dict[Path, bytes]:
+    """Each valid example, loaded once for the whole module: new to the module's own database, so 201. The answers,
+    by file."""
+    answers = {}
+    for path in VALID:
+        status, body = call(server, "POST", "/api/sequences", path.read_bytes())
+        assert status == 201, body
+        answers[path] = body
+    return answers
 
 
 def stored(site: Path) -> int:
@@ -50,20 +56,20 @@ def test_the_shared_examples_are_there() -> None:
 
 
 @pytest.mark.parametrize("path", VALID, ids=lambda p: p.name)
-def test_a_valid_file_loads_and_reads_back_unchanged(server: tuple[str, int], path: Path) -> None:
+def test_a_valid_file_loads_and_reads_back_unchanged(
+        server: tuple[str, int], loaded: dict[Path, bytes], path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    status, body = call(server, "POST", "/api/sequences", text.encode())
-    assert status in (200, 201)
-    loaded = json.loads(body)
-    assert loaded == json.loads(text)
-    key, version = loaded["sequence"]["key"], loaded["sequence"]["version"]
+    answer = json.loads(loaded[path])
+    assert answer == json.loads(text)
+    key, version = answer["sequence"]["key"], answer["sequence"]["version"]
     status, body = call(server, "GET", f"/api/sequences/{key}/{version}")
     assert (status, body.decode()) == (200, text)
 
 
 @pytest.mark.parametrize("path", VALID, ids=lambda p: p.name)
-def test_the_same_content_loaded_twice_is_kept_once(server: tuple[str, int], path: Path) -> None:
-    load(server, path)
+def test_the_same_content_loaded_twice_is_kept_once(
+        server: tuple[str, int], loaded: dict[Path, bytes], path: Path) -> None:
+    assert path in loaded
     respaced = json.dumps(json.loads(path.read_text(encoding="utf-8")), separators=(",", ":")).encode()
     status, _ = call(server, "POST", "/api/sequences", respaced)
     assert status == 200
@@ -93,8 +99,8 @@ def test_a_refusal_names_the_step_at_fault(server: tuple[str, int]) -> None:
 
 
 def test_different_content_for_a_version_already_loaded_is_refused_and_the_first_stays(
-        server: tuple[str, int]) -> None:
-    load(server, VALID[0])
+        server: tuple[str, int], loaded: dict[Path, bytes]) -> None:
+    assert VALID[0] in loaded
     data = json.loads(VALID[0].read_text(encoding="utf-8"))
     data["sequence"]["note"] = "Not what this version said"
     status, body = call(server, "POST", "/api/sequences", json.dumps(data, indent=2).encode())
@@ -105,8 +111,9 @@ def test_different_content_for_a_version_already_loaded_is_refused_and_the_first
     assert body.decode() == VALID[0].read_text(encoding="utf-8")
 
 
-def test_the_database_itself_refuses_to_edit_remove_or_replace_a_sequence(server: tuple[str, int], site: Path) -> None:
-    load(server, VALID[0])
+def test_the_database_itself_refuses_to_edit_remove_or_replace_a_sequence(
+        server: tuple[str, int], site: Path, loaded: dict[Path, bytes]) -> None:
+    assert VALID[0] in loaded
     key = json.loads(VALID[0].read_text(encoding="utf-8"))["sequence"]["key"]
     db = sqlite3.connect(site.parent / "test.db")
     try:
@@ -146,8 +153,8 @@ def test_a_version_not_loaded_is_not_found(server: tuple[str, int]) -> None:
     assert status == 404
 
 
-def test_the_list_shows_what_each_loaded_file_holds(server: tuple[str, int]) -> None:
-    load(server, VALID[0])
+def test_the_list_shows_what_each_loaded_file_holds(server: tuple[str, int], loaded: dict[Path, bytes]) -> None:
+    assert VALID[0] in loaded
     first = json.loads(VALID[0].read_text(encoding="utf-8"))
     _, body = call(server, "GET", "/api/sequences")
     row = next(r for r in json.loads(body) if r["key"] == first["sequence"]["key"])

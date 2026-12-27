@@ -23,11 +23,13 @@ export default defineConfig({
   },
   webServer: {
     // The real backend serving the real build, started the way the README starts it. It needs backend/.venv: see the
-    // README.
+    // README. VITE_TEST_HOOKS=1 adds one thing to this build only: the stations chart tells a test where it draws a
+    // column and a value (src/components/shared/ChartCanvas.vue), so a test can click a segment on its canvas. Run
+    // `npm run build` again before everyday use, to leave it out.
     command: 'npm run build && npm run backend',
     url: `${backend}/api/health`,
     reuseExistingServer: false,
-    env: { ALB_SAM_DB: process.env.ALB_SAM_E2E_DB },
+    env: { ALB_SAM_DB: process.env.ALB_SAM_E2E_DB, VITE_TEST_HOOKS: '1' },
     timeout: 120_000,
   },
 })

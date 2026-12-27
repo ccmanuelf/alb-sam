@@ -9,6 +9,7 @@ and compares what the app answers with what the guide says. Changing the guide's
 import http.client
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -100,7 +101,7 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["load", "takt"]
+        assert list(sections) == ["load", "takt", "stations"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -138,3 +139,124 @@ def test_a_loading_example_in_the_guide_is_what_the_reader_answers(
     status, body = post(server, "/api/sequences", (REPO / found[0]).read_bytes())
     assert status == 422, body
     assert body["errors"] == [example["result"]]
+
+
+# The stations section: a proposal from a shared example file and a scenario, then hand moves from it. The words each
+# guide uses for what it states, and how it writes a move, a made-and-flagged move and a refused one.
+STATIONS = {
+    "en": {"settings": r"personal and fatigue (?P<pf>{n})%, machine delay (?P<md>{n})%", "target": "target cycle",
+           "allowed": "allowed", "weight": "weight", "station": "station", "left_out": "left out:",
+           "move": r"move (?P<step>\w+) to station (?P<to>\d+)", "flagged": "made and flagged past the target line: ",
+           "refused": r"refused: (?P<other>\w+), in station (?P<at>\d+), must follow (?P<step>\w+)"},
+    "es": {"settings": r"personal y por fatiga (?P<pf>{n})%, demoras de máquina (?P<md>{n})%", "target": "ciclo objetivo",
+           "allowed": "permitidos", "weight": "peso", "station": "estación", "left_out": "fuera:",
+           "move": r"mover (?P<step>\w+) a la estación (?P<to>\d+)",
+           "flagged": "se hace y se señala más allá de la línea objetivo: ",
+           "refused": r"se rechaza: (?P<other>\w+), en la estación (?P<at>\d+), debe ir después de (?P<step>\w+)"},
+}
+
+
+def stations_examples(language: str) -> dict[str, dict[str, str]]:
+    return guide(language)["sections"]["stations"]["examples"]
+
+
+def figure(text: str, language: str) -> Decimal:
+    """Allowed minutes as the exact number written: 0.41 and 0.410 are one number."""
+    return Decimal(text.replace(",", ".") if language == "es" else text)
+
+
+def parse_stations(parts: list[str], language: str) -> list[tuple[int, list[str], Decimal]]:
+    """"station 1: S10, S25, 0.41 min" as (number, steps, minutes), for each part that is one."""
+    word = STATIONS[language]["station"]
+    found = []
+    for part in parts:
+        match = re.fullmatch(rf"{word} (?P<n>\d+): (?P<steps>(?:\w+, )+)(?P<min>{NUMBER}) min", part)
+        if match:
+            found.append((int(match["n"]), match["steps"].rstrip(", ").split(", "), figure(match["min"], language)))
+    return found
+
+
+def parse_figures(part: str, word: str, language: str) -> dict[str, Decimal]:
+    """"allowed S10 0.23, S20 0.6" as {step: minutes}."""
+    assert part.startswith(word + " "), f"{language}: {part!r} does not start with {word!r}"
+    pairs = [item.split(" ") for item in part[len(word) + 1:].split(", ")]
+    return {step: figure(value, language) for step, value in pairs}
+
+
+@pytest.fixture(scope="module")
+def loaded(server: tuple[str, int]) -> set[str]:
+    """Every shared valid example file, loaded once for the whole module: new to its own database, so 201."""
+    paths = sorted((REPO / "format" / "examples" / "valid").glob("*.json"))
+    for path in paths:
+        status, body = post(server, "/api/sequences", path.read_bytes())
+        assert status == 201, body
+    return {path.relative_to(REPO).as_posix() for path in paths}
+
+
+def proposed(
+        server: tuple[str, int], loaded: set[str], language: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """The first stations example, sent through the app: the request it makes and the app's answer."""
+    example = stations_examples(language)["propose"]
+    found = re.findall(r"format/examples/[\w/.-]+\.json", example["given"])
+    assert len(found) == 1, f"{language}: the proposal names no single example file"
+    assert found[0] in loaded, f"{language}: the proposal names {found[0]}, not a shared valid example"
+    data = json.loads((REPO / found[0]).read_text(encoding="utf-8"))
+    settings = re.search(STATIONS[language]["settings"].format(n=NUMBER), example["given"])
+    assert settings, f"{language}: the proposal does not state the file's allowances"
+    assert number(settings["pf"], language) == data["settings"]["personal_fatigue_percent"]
+    assert number(settings["md"], language) == data["settings"]["machine_delay_percent"]
+    request = {"sequence": {"key": data["sequence"]["key"], "version": data["sequence"]["version"]},
+               "scenario": parse_given(example["given"].split("; ", 1)[1], language)}
+    status, body = post(server, "/api/balance", json.dumps(request).encode())
+    assert status == 200, body
+    return example, request, body
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_stations_proposal_in_the_guide_is_what_the_app_proposes(
+        server: tuple[str, int], loaded: set[str], language: str) -> None:
+    example, _, body = proposed(server, loaded, language)
+    words = STATIONS[language]
+    parts = example["result"].split("; ")
+    target = next(p for p in parts if p.startswith(words["target"] + " "))
+    assert parse_result(target, language) == {"target_cycle_min": body["takt"]["target_cycle_min"]}
+    allowed = parse_figures(next(p for p in parts if p.startswith(words["allowed"] + " ")), words["allowed"], language)
+    weight = parse_figures(next(p for p in parts if p.startswith(words["weight"] + " ")), words["weight"], language)
+    assert allowed == {s["op_id"]: Decimal(s["allowed_min"]) for s in body["steps"]}
+    assert weight == {s["op_id"]: Decimal(s["weight_min"]) for s in body["steps"]}
+    assert parse_stations(parts, language) == [(s["number"], s["op_ids"], Decimal(s["allowed_min"]))
+                                               for s in body["stations"]]
+    left_out = next(p for p in parts if p.startswith(words["left_out"]))
+    assert left_out[len(words["left_out"]):].strip().split(", ") == [s["op_id"] for s in body["left_out"]]
+    # Every part is one of those, so nothing the guide states goes unchecked.
+    assert len(parts) == 4 + len(body["stations"])
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", ["flagged", "refused"])
+def test_a_hand_move_in_the_guide_is_what_the_app_answers(
+        server: tuple[str, int], loaded: set[str], language: str, name: str) -> None:
+    _, request, body = proposed(server, loaded, language)
+    example = stations_examples(language)[name]
+    words = STATIONS[language]
+    wanted = re.search(words["move"], example["given"])
+    assert wanted, f"{language}: {name} names no move"
+    status, moved = post(server, "/api/balance/stations", json.dumps({
+        **request, "stations": [s["op_ids"] for s in body["stations"]],
+        "move": {"op_id": wanted["step"], "to": int(wanted["to"])}}).encode())
+    result = example["result"]
+    if name == "flagged":
+        assert result.startswith(words["flagged"]), result
+        assert status == 200, moved
+        stated = parse_stations(result[len(words["flagged"]):].split("; "), language)
+        assert stated, f"{language}: {name} states no station"
+        for n, steps, minutes in stated:
+            station = moved["stations"][n - 1]
+            assert (station["op_ids"], Decimal(station["allowed_min"]), station["over_target"]) == (steps, minutes, True)
+            assert any(f["reason"] == "station_past_target" and f["station"] == n for f in moved["flags"])
+    else:
+        refused = re.fullmatch(words["refused"], result)
+        assert refused, f"{language}: cannot read the refusal {result!r}"
+        assert status == 422, moved
+        assert [(p["op_id"], p["other"], p["other_station"]) for p in moved["move_refused"]] == [
+            (refused["step"], refused["other"], int(refused["at"]))]

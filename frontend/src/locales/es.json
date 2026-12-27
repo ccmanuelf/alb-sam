@@ -147,6 +147,49 @@
       "pfdNote": "La eficiencia planeada se mantiene aparte de las tolerancias personales, por fatiga y por demoras de máquina (PFD). Esas ya vienen dentro del SAM de cada paso, aplicadas una sola vez como × (1 + tolerancia), así que aquí no se aplican y ninguna pérdida se cuenta dos veces. El takt en sí no lleva eficiencia."
     }
   },
+  "balance": {
+    "heading": "Estaciones",
+    "help": "Estaciones propuestas por peso posicional ordenado frente a la línea del ciclo objetivo de arriba. Mueva pasos a mano en la gráfica, o con el formulario debajo de ella; el backend revisa cada movimiento. Aquí no se guarda nada.",
+    "waiting": "Las estaciones se balancean frente a un escenario de takt: defina uno arriba primero.",
+    "propose": "Proponer estaciones",
+    "again": "Proponer de nuevo",
+    "settings": "Minutos permitidos a partir del archivo: minutos básicos más {pf}% personal y por fatiga, y en pasos de máquina también {md}% por demoras de máquina.",
+    "station": "Estación {n}",
+    "stationTotal": "Estación {n}: {value} min",
+    "pastTarget": "Pasa la línea objetivo",
+    "newStation": "Una estación nueva",
+    "allowedCol": "Min permitidos",
+    "weightCol": "Peso posicional, min",
+    "flagged": "Señalado:",
+    "flag": {
+      "station_past_target": "La estación {n} está en {value} min, pasa la línea del ciclo objetivo de {target} min por {over} min.",
+      "step_longer_than_target": "{step} toma por sí solo {value} min, más que el ciclo objetivo de {target} min, así que tiene la estación {n} para él solo."
+    },
+    "moveHeading": "Mover un paso con el teclado o un lector de pantalla",
+    "moveFormHelp": "El mismo movimiento que en la gráfica, hecho desde un formulario, ya que la gráfica no se alcanza con el teclado.",
+    "moveStep": "Paso",
+    "moveTo": "A",
+    "choose": "Elija…",
+    "stepOption": "{step} · {operation} (estación {n})",
+    "moveButton": "Mover",
+    "moved": "{step} se movió a la estación {to}.",
+    "refused": "Ese movimiento no se hizo:",
+    "refusal": {
+      "predecessor_later": "{step} no puede ir a la estación {to}: debe ir después de {other}, que está en la estación {at}.",
+      "follower_earlier": "{step} no puede ir a la estación {to}: {other}, que debe ir después, está en la estación {at}."
+    },
+    "leftOut": "Fuera del balanceo, porque su base de tiempo es por bulto, hasta que los bultos se repartan entre sus piezas: {steps}.",
+    "chart": {
+      "layer": "Paso {n} de cada estación",
+      "newStation": "Estación nueva",
+      "howToMove": "Para mover un paso en la gráfica, haga clic en su segmento y luego en la barra de otra estación o en Estación nueva.",
+      "selected": "{step} seleccionado, en la estación {n}: haga clic en la barra de otra estación, o en Estación nueva, para moverlo ahí. Escape, u otro clic sobre él, quita la selección.",
+      "axis": "Minutos permitidos por pieza",
+      "aria": "Gráfica apilada: {count} estaciones, cada barra con los minutos permitidos de sus pasos, con el takt en {takt} min y la línea del ciclo objetivo en {target} min.",
+      "keyBars": "Cada barra es una estación, con sus pasos apilados; una barra roja pasa la línea objetivo",
+      "keyTarget": "Línea continua: ciclo objetivo, {value} min"
+    }
+  },
   "guide": {
     "open": "Guía",
     "heading": "Guía de uso",
@@ -179,7 +222,7 @@
         "body": {
           "inputs": "Los descansos son los regulares. La eficiencia planeada son las pérdidas de línea más allá de PFD, 85% por omisión.",
           "rounding": "Cada resultado se usa redondeado como se muestra, los minutos a 2 decimales.",
-          "pfd": "El takt no lleva eficiencia. Las tolerancias PFD (personales, por fatiga y por demoras de máquina) ya vienen dentro del SAM de cada paso, y la eficiencia planeada cuenta solo las pérdidas más allá de ellas, nunca como ÷ 0,85: ninguna pérdida se cuenta dos veces. Las personas se calcularán con la línea objetivo cuando lleguen las estaciones y el balanceo; la franja sombreada hasta el takt son pérdidas planeadas, no tiempo de sobra.",
+          "pfd": "El takt no lleva eficiencia. Las tolerancias PFD (personales, por fatiga y por demoras de máquina) ya vienen dentro del SAM de cada paso, y la eficiencia planeada cuenta solo las pérdidas más allá de ellas, nunca como ÷ 0,85: ninguna pérdida se cuenta dos veces. Las estaciones se balancean frente a la línea objetivo; la franja sombreada hasta el takt son pérdidas planeadas, no tiempo de sobra.",
           "refused": "Los datos se revisan antes de cualquier división. Se rechaza, nombrando el dato: un campo vacío (nunca se toma como 0) o un valor que no es número; descansos o paro planeado menores que 0; turno o demanda de 0 o menos; eficiencia de 0 o menos, o mayor que 100; ningún tiempo disponible; un dato o un takt demasiado grande para conservar dos decimales; un takt o un ciclo objetivo demasiado pequeño para mostrarse con dos decimales. Los escenarios no se guardan."
         },
         "formulas": {
@@ -208,6 +251,37 @@
             "given": "Turno 480 min, descansos 40 min, paro planeado 0 min, demanda 0 piezas, eficiencia planeada 85%",
             "result": "se rechaza antes de cualquier división, nombrando la demanda",
             "source": "La SPEC de esta aplicación, escenario S9"
+          }
+        }
+      },
+      "stations": {
+        "title": "Estaciones y movimientos a mano",
+        "body": {
+          "allowed": "Los minutos permitidos de cada paso salen de los minutos básicos y la configuración del archivo, exactos, sin redondear: un paso de máquina suma la tolerancia personal y por fatiga más la de demoras de máquina; cualquier otro paso, solo la personal y por fatiga. Los pasos cuya base de tiempo es por bulto quedan fuera hasta que los bultos se repartan entre sus piezas.",
+          "method": "Las estaciones se proponen por peso posicional ordenado. Del más pesado al más ligero, cada paso va a la primera estación no anterior a la de sus predecesores que se mantenga dentro del ciclo objetivo; si ninguna lo hace, se abre una estación nueva. Un paso más largo que el ciclo objetivo recibe una estación propia, señalada.",
+          "moves": "En la gráfica, haga clic en un paso y luego en la barra de otra estación o en Estación nueva; Escape u otro clic quita la selección. El formulario de abajo lo hace con el teclado. Un movimiento que pone un paso antes de uno que debe ir primero se rechaza, nombrando ambos; uno que lleva una estación más allá de la línea objetivo se hace y se señala. Un escenario cambiado conserva sus estaciones. Los balanceos no se guardan."
+        },
+        "formulas": {
+          "machine": "Minutos permitidos, paso de máquina = ((Minutos básicos) × ((1) + (((Personal y por fatiga, %) + (Demoras de máquina, %)) ÷ (100))))",
+          "other": "Minutos permitidos, otro paso = ((Minutos básicos) × ((1) + ((Personal y por fatiga, %) ÷ (100))))",
+          "weight": "Peso posicional, min = ((Minutos permitidos del paso) + (Minutos permitidos de cada paso que le sigue))",
+          "station": "Estación, min = (suma de (Minutos permitidos de cada paso de la estación))"
+        },
+        "examples": {
+          "propose": {
+            "given": "El archivo de ejemplo compartido format/examples/valid/product-2-v1-shared-predecessor.json (personal y por fatiga 15%, demoras de máquina 5%); turno 60 min, descansos 0 min, paro planeado 0 min, demanda 60 piezas, eficiencia planeada 80%",
+            "result": "ciclo objetivo 0,80 min; permitidos S10 0,23, S20 0,6, S25 0,18; peso S10 1,01, S20 0,6, S25 0,18; estación 1: S10, S25, 0,41 min; estación 2: S20, 0,6 min; fuera: S30",
+            "source": "Supriyono, Suryanto, Hendra y Efendi (2020), “Line Balancing Analysis by Used Rank Positional Weight (RPW)”, SINTEK 14(2), p. 124, https://jurnal.umj.ac.id/index.php/sintek/article/download/7598/5104; Kayar y Akyalçın (2014), Fibres & Textiles in Eastern Europe 22, 6(108), p. 12, https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f3f5399d-46ba-4903-98ba-a8e59a91fd90/c/FTEE_108_8.pdf; ambos consultados el 2026-12-10. Minutos permitidos: la regla del Sequence builder, decisión del propietario del 2026-12-25"
+          },
+          "flagged": {
+            "given": "Las estaciones del ejemplo 1; mover S20 a la estación 1",
+            "result": "se hace y se señala más allá de la línea objetivo: estación 1: S10, S20, S25, 1,01 min",
+            "source": "El SPEC de esta aplicación, escenario S3; el método como en el ejemplo 1"
+          },
+          "refused": {
+            "given": "Las estaciones del ejemplo 1; mover S10 a la estación 2",
+            "result": "se rechaza: S25, en la estación 1, debe ir después de S10",
+            "source": "El SPEC de esta aplicación, escenario S3 y AC3"
           }
         }
       }

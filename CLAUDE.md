@@ -392,8 +392,9 @@ Its publication check (*Publication check*, above, run by the reviewer agent) al
 ## Stack
 
 From `SPEC.md` › *Stack and deployment*: Vue 3 + Vite, shadcn-vue, AG Grid Community and ECharts in `frontend/`;
-FastAPI and SQLite in `backend/`. `format/` and `backend/app/sequence_file.py` are an exact copy of the Sequence
-builder's, checked by `format/CHECKSUMS.sha256`: never edit them here; take a change as the README says. The web
+FastAPI and SQLite in `backend/`. `format/`, `backend/app/sequence_file.py` and `backend/app/allowances.py` (the
+allowance rule) are an exact copy of the Sequence builder's, checked by `format/CHECKSUMS.sha256`: never edit them
+here; take a change as the README says. The web
 interface follows the visual standard and the calculator look it was made from (the web starter:
 `frontend/src/design-system/`, `frontend/src/components/`). Ports: backend 8721, page 5721 (`frontend/ports.js`,
 `.env.example`). English and Spanish on screen. MIT licence. Delivery rung 1 for a local install, 2 for the public

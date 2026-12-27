@@ -1,0 +1,249 @@
+<script setup lang="ts">
+import type { Balance, MoveProblem, SequenceRef, TaktInputs } from '@/lib/api'
+import { IconAlertTriangle, IconArrowsExchange, IconLayoutColumns } from '@tabler/icons-vue'
+import { useEventListener } from '@vueuse/core'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import StatusChip from '@/components/shared/StatusChip.vue'
+import ChartCanvas from '@/components/shared/ChartCanvas.vue'
+import Field from '@/components/shared/Field.vue'
+import { api, ApiError } from '@/lib/api'
+import { allowed, chartAction, flagText, refusalText, stackedChart } from '@/lib/balance'
+import { minutes } from '@/lib/takt'
+
+// Stations for the open sequence against its takt scenario (SPEC S3, D2, AC3). The backend proposes them by ranked
+// positional weight and works out every figure (backend/app/balance.py); a hand move goes through the backend too,
+// which refuses one that would put a step before a step it must follow, naming both, and flags a station past the
+// target line. A step is moved on the chart itself: a click on its segment selects it, a click on another station's
+// bar or on the new-station column moves it there (lib/balance.ts, chartAction). A canvas can't be reached by keyboard,
+// so the form below the chart makes the same move for the keyboard and a screen reader, through the same route.
+// Nothing is kept: the stations last while the page is open, and the page sends them with each move.
+const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null }>()
+const { t, locale } = useI18n()
+
+const balance = ref<Balance | null>(null)
+const refused = ref<MoveProblem[]>([])
+const failure = ref<string[]>([])
+const movedNote = ref('')
+const pending = ref(false)
+const moveStep = ref('')
+const moveTo = ref('')
+// The step selected on the chart, to be moved by the next click on another station's bar.
+const selected = ref<string | null>(null)
+let asked = 0
+
+function failed(error: unknown) {
+  return error instanceof ApiError ? error.messages : [t('sequences.unreachable')]
+}
+
+async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => void) {
+  const mine = ++asked
+  // Any new answer may put the stations elsewhere, so a selection made on the old ones ends here.
+  selected.value = null
+  pending.value = true
+  try {
+    const answer = await work()
+    if (mine !== asked)
+      return
+    balance.value = answer
+    refused.value = []
+    failure.value = []
+    after?.(answer)
+  }
+  catch (error) {
+    if (mine !== asked)
+      return
+    refused.value = error instanceof ApiError ? error.moveRefused : []
+    failure.value = refused.value.length ? [] : failed(error)
+  }
+  finally {
+    if (mine === asked)
+      pending.value = false
+  }
+}
+
+function propose() {
+  if (!props.scenario)
+    return
+  const scenario = props.scenario
+  movedNote.value = ''
+  ask(() => api.balance(props.sequence, scenario))
+}
+
+// One move, from the form or from the chart, through the backend's route.
+function send(opId: string, to: number) {
+  if (!balance.value || !props.scenario)
+    return
+  const scenario = props.scenario
+  const stations = balance.value.stations.map(station => station.op_ids)
+  movedNote.value = ''
+  ask(() => api.restation(props.sequence, scenario, stations, { op_id: opId, to }), (answer) => {
+    if (answer.moved)
+      movedNote.value = t('balance.moved', { step: answer.moved.op_id, to: answer.moved.to })
+    moveTo.value = ''
+  })
+}
+
+function move() {
+  if (moveStep.value && moveTo.value)
+    send(moveStep.value, Number(moveTo.value))
+}
+
+function picked(column: number, layer: number | null) {
+  if (!balance.value || pending.value)
+    return
+  const action = chartAction(balance.value, selected.value, column, layer)
+  if (action.kind === 'select')
+    selected.value = action.opId
+  else if (action.kind === 'clear')
+    selected.value = null
+  else if (action.kind === 'move')
+    send(action.opId, action.to)
+}
+
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && selected.value !== null)
+    selected.value = null
+})
+
+// A changed scenario keeps the stations and works them out again against the new target line; Propose again starts
+// over. While the scenario is refused above, the stations wait for it.
+watch(() => props.scenario, (scenario) => {
+  if (scenario && balance.value) {
+    const stations = balance.value.stations.map(station => station.op_ids)
+    ask(() => api.restation(props.sequence, scenario, stations))
+  }
+}, { deep: true })
+
+const chart = computed(() => (balance.value ? stackedChart(balance.value, t, locale.value, selected.value) : null))
+const flags = computed(() => (balance.value ? balance.value.flags.map(flag => flagText(flag, balance.value!, t, locale.value)) : []))
+const steps = computed(() => new Map((balance.value?.steps ?? []).map(step => [step.op_id, step])))
+const stationOf = computed(() => new Map((balance.value?.stations ?? []).flatMap(station => station.op_ids.map(id => [id, station.number] as const))))
+const targets = computed(() => {
+  const count = balance.value?.stations.length ?? 0
+  const from = stationOf.value.get(moveStep.value)
+  return [
+    ...Array.from({ length: count }, (_, i) => i + 1).filter(n => n !== from).map(n => ({ value: String(n), label: t('balance.station', { n }) })),
+    { value: String(count + 1), label: t('balance.newStation') },
+  ]
+})
+const shown = computed(() => Boolean(balance.value && props.scenario))
+</script>
+
+<template>
+  <section aria-labelledby="balance-heading" data-testid="balance">
+    <h2 id="balance-heading" class="mb-1 text-heading-3">{{ t('balance.heading') }}</h2>
+    <p class="mb-3 max-w-3xl text-subtle-foreground">{{ t('balance.help') }}</p>
+    <p v-if="!scenario" class="mb-3" data-testid="balance-waiting">{{ t('balance.waiting') }}</p>
+    <button type="button" class="obtn" :disabled="!scenario" data-testid="propose" @click="propose">
+      <IconLayoutColumns class="ic" aria-hidden="true" />{{ balance ? t('balance.again') : t('balance.propose') }}
+    </button>
+
+    <div v-if="failure.length" role="alert" class="refused mt-3 max-w-3xl" data-testid="balance-failure">
+      <p class="font-semibold">{{ t('sequences.problem') }}</p>
+      <ul class="mt-1 list-disc pl-5">
+        <li v-for="(line, index) in failure" :key="index">{{ line }}</li>
+      </ul>
+    </div>
+
+    <div v-if="shown && balance && chart" class="mt-4 flex flex-col gap-6" :aria-busy="pending">
+      <p class="max-w-3xl text-subtle-foreground" data-testid="balance-settings">
+        {{ t('balance.settings', { pf: balance.settings.personal_fatigue_percent.toLocaleString(locale), md: balance.settings.machine_delay_percent.toLocaleString(locale) }) }}
+      </p>
+
+      <figure class="max-w-3xl" data-testid="balance-chart">
+        <ChartCanvas stacked :labels="chart.labels" :series="chart.series" :selected-segment="chart.selectedSegment" :bad-indexes="chart.badIndexes" :lines="chart.lines" :axis-label="t('balance.chart.axis')" :ariaLabel="chart.ariaLabel" @pick="picked" />
+        <p class="mt-2 text-label font-normal" role="status" data-testid="chart-selection">
+          {{ selected ? t('balance.chart.selected', { step: selected, n: stationOf.get(selected) }) : t('balance.chart.howToMove') }}
+        </p>
+        <figcaption>
+          <ul class="mt-2 flex flex-col gap-1 text-label font-normal text-muted-foreground" data-testid="balance-key">
+            <li>{{ t('balance.chart.keyBars') }}</li>
+            <li>{{ t('takt.chart.keyTakt', { value: minutes(balance.takt.takt_min, locale) }) }}</li>
+            <li>{{ t('balance.chart.keyTarget', { value: minutes(balance.takt.target_cycle_min, locale) }) }}</li>
+          </ul>
+        </figcaption>
+      </figure>
+
+      <div v-if="flags.length" class="refused max-w-3xl" role="status" data-testid="balance-flags">
+        <p class="flex items-center gap-2 font-semibold"><IconAlertTriangle class="ic" aria-hidden="true" />{{ t('balance.flagged') }}</p>
+        <ul class="mt-1 list-disc pl-5">
+          <li v-for="(line, index) in flags" :key="index">{{ line }}</li>
+        </ul>
+      </div>
+
+      <form class="max-w-3xl" data-testid="move-form" @submit.prevent="move">
+        <h3 class="mb-2 text-heading-3">{{ t('balance.moveHeading') }}</h3>
+        <p class="mb-2 text-subtle-foreground">{{ t('balance.moveFormHelp') }}</p>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <Field v-slot="{ id }" :label="t('balance.moveStep')">
+            <select :id="id" v-model="moveStep" class="pick">
+              <option value="" disabled>{{ t('balance.choose') }}</option>
+              <option v-for="step in balance.steps" :key="step.op_id" :value="step.op_id">{{ t('balance.stepOption', { step: step.op_id, operation: step.operation, n: stationOf.get(step.op_id) }) }}</option>
+            </select>
+          </Field>
+          <Field v-slot="{ id }" :label="t('balance.moveTo')">
+            <select :id="id" v-model="moveTo" class="pick" :disabled="!moveStep">
+              <option value="" disabled>{{ t('balance.choose') }}</option>
+              <option v-for="option in targets" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </Field>
+          <button type="submit" class="obtn" :disabled="!moveStep || !moveTo || pending" data-testid="move">
+            <IconArrowsExchange class="ic" aria-hidden="true" />{{ t('balance.moveButton') }}
+          </button>
+        </div>
+        <div v-if="refused.length" role="alert" class="refused mt-3" data-testid="move-refusal">
+          <p class="font-semibold">{{ t('balance.refused') }}</p>
+          <ul class="mt-1 list-disc pl-5">
+            <li v-for="(problem, index) in refused" :key="index">{{ refusalText(problem, t) }}</li>
+          </ul>
+        </div>
+        <p v-if="movedNote" role="status" class="mt-3" data-testid="moved-note">{{ movedNote }}</p>
+      </form>
+
+      <div class="flex max-w-3xl flex-col gap-4" data-testid="station-list">
+        <section v-for="station in balance.stations" :key="station.number" :aria-labelledby="`station-${station.number}`" data-testid="station">
+          <h3 :id="`station-${station.number}`" class="mb-1 flex flex-wrap items-center gap-2 font-semibold">
+            <span data-testid="station-total">{{ t('balance.stationTotal', { n: station.number, value: allowed(station.allowed_min, locale) }) }}</span>
+            <StatusChip v-if="station.over_target" tone="danger" chip :label="t('balance.pastTarget')" />
+          </h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('sequences.step') }}</th>
+                  <th scope="col">{{ t('sequences.operation') }}</th>
+                  <th scope="col" class="num">{{ t('balance.allowedCol') }}</th>
+                  <th scope="col" class="num">{{ t('balance.weightCol') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="id in station.op_ids" :key="id" data-testid="station-step" :class="{ chosen: id === selected }">
+                  <td>{{ id }}</td>
+                  <td>{{ steps.get(id)?.operation }}</td>
+                  <td class="num">{{ allowed(steps.get(id)?.allowed_min ?? '0', locale) }}</td>
+                  <td class="num">{{ allowed(steps.get(id)?.weight_min ?? '0', locale) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <p v-if="balance.left_out.length" class="max-w-3xl" data-testid="left-out">
+        {{ t('balance.leftOut', { steps: balance.left_out.map(step => step.op_id).join(', ') }) }}
+      </p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+p, li, td { overflow-wrap: anywhere; }
+th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+th { font-weight: 600; color: var(--muted-foreground); }
+/* The step selected on the chart, in the list too, in the chart's selected color. */
+tr.chosen td { background: var(--primary-soft); }
+.refused { border: 1px solid var(--warning-line); background: var(--warning-soft); border-radius: 12px; padding: 10px 14px; }
+.pick { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); padding: 0 8px; }
+.pick:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TaktProblem, TaktResult } from '@/lib/api'
+import type { TaktInputs, TaktProblem, TaktResult } from '@/lib/api'
 import type { FormulaWords } from '@/lib/formula'
 import { IconClockHour4 } from '@tabler/icons-vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -18,6 +18,8 @@ import { chartMarks, FIELDS, mathSteps, minutes, percent, problemText, scenario 
 // input; this screen only shows its answer. A blank goes as a blank and is refused as one, never read as 0. Nothing
 // is kept: the scenario lasts while the page is open, and starts fresh for each sequence opened (SequenceList keys it).
 const { t, locale } = useI18n()
+// The inputs the backend accepted, for the stations below to balance against; null while the scenario is refused.
+const emit = defineEmits<{ worked: [inputs: TaktInputs | null] }>()
 
 type Raw = Record<(typeof FIELDS)[number], string | number>
 // Planned efficiency starts at 85%, editable (SPEC D3). The other inputs start blank: the SPEC gives them no default.
@@ -40,11 +42,13 @@ async function work() {
     result.value = answer
     problems.value = []
     failure.value = []
+    emit('worked', answer.inputs)
   }
   catch (error) {
     if (ask !== asked)
       return
     result.value = null
+    emit('worked', null)
     problems.value = error instanceof ApiError ? error.refused : []
     failure.value = problems.value.length ? [] : error instanceof ApiError ? error.messages : [t('sequences.unreachable')]
   }
