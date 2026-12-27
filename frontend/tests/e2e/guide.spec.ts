@@ -47,7 +47,8 @@ test('the Guide button opens the user guide, with every section in English, then
   await expectEverySection(page, 'es')
   // The Spanish guide says the reader's refusal lines appear in English, and quotes one as the reader words it.
   await expect(page.getByTestId('user-guide')).toContainText('en inglés aun con la interfaz en español')
-  await expect(page.getByTestId('user-guide').getByTestId('example-result').first()).toHaveText('S20: predecessor S99 is not in this file')
+  const load = page.getByTestId('user-guide').getByRole('region', { name: guide('es').sections.load.title, exact: true })
+  await expect(load.getByTestId('example-result').first()).toHaveText('S20: predecessor S99 is not in this file')
 })
 
 test('the way back closes the guide and keeps the sequence that was open', async ({ page }) => {
