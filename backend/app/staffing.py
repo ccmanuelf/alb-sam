@@ -4,19 +4,29 @@ Skill. Each operator has a performance rate, 100% by default, and may have a gra
 at A 100%, B 60% and C 40% of the hourly target, all editable (SPEC D6; ILO Factory Improvement Toolset, "Setting new
 lines: Sewing room operations", 2019, p. 17, Table 2,
 https://asiagarmenthub.net/resources/2021/sl4-setting-new-lines-sewing-room-operations-pdfen.pdf, retrieved
-2026-12-10). One operator works a station; a station the page names no operator for is worked at 100%. A grade counts
-only for the operator who has it, on a step in that operator's station; a grade on any other step (the step was moved
-away, or the operator was given another station or none) is dropped and named in the answer (drop_stray_grades).
+2026-12-10). A station the page names no operator for is worked by one operator at 100%. A grade counts only for the
+operator who has it, on a step in that operator's station; a grade on any other step (the step was moved away, or the
+operator was given another station or none) is dropped and named in the answer (drop_stray_grades).
 
     step time for its operator, min    = (allowed minutes) ÷ ((the grade on the step, or else the rate, %) ÷ (100))
     station time for its operator, min = the sum of its steps' times for its operator
 
-The stacked chart and the target-line flag use the station time for its operator. Stations are still proposed on
-allowed minutes (balance.py), since no operator stands at a station before there are stations.
+Crews and parallel operators, the app's rules, decided with the owner on 2026-12-27. A step's crew (crew_size, 1 when
+the file gives none) is the people who do that step together, so a crew does not shorten the step: a station's time
+per piece is its time for its operator, never divided by the crew. A station may have more than one operator, each
+doing the whole station's work on different pieces (parallel operators):
 
-Crews. A step needs its crew_size people (1 when the file gives none); the line's people are the sum over stations.
-A station's people are the largest crew among its steps: this is the app's rule, decided with the owner on
-2026-12-27, kept in station_people alone. The rate and grades are the named operator's; the others of a crew are not rated apart.
+    station output per hour, pieces = sum over its operators of ((60) ÷ (station time for that operator, min))
+    station cycle, min              = (60) ÷ (station output per hour)
+    station people                  = (number of its operators) × (largest crew among its steps)
+
+For one operator the cycle is that operator's time. Islam et al.'s target, manpower × hours × 60 × efficiency ÷ SMV
+(European Scientific Journal 15(33), 2019, p. 150, https://core.ac.uk/download/493002794.pdf, retrieved 2026-12-10),
+at 1 hour and 100% is the output of operators who each make whole pieces; summing per operator lets each have their
+own rate. The stacked chart and the target-line flag use the station cycle; each step's part of the bar is the cycle ×
+its average share of its operators' times (steps_cycle). Stations are still proposed on allowed minutes (balance.py),
+since no operator stands at a station before there are stations. station_output, station_people and labour_content
+keep these rules, each in one place; the line's people are the sum over stations.
 
 Machines. For each machine type a step names (machine_tool; a step with none needs no machine), with the scenario's
 demand, available time and planned efficiency (takt.py):
@@ -40,7 +50,7 @@ Every figure is worked as fractions. One whose decimal ends is given in full, tr
 division does not end is rounded half up to 2 decimal places (PLACES), the rule takt.py uses (ROUND_HALF_UP): this is
 the app's rule, decided with the owner on 2026-12-27, kept in figure alone. Only the text is rounded: every count and
 flag here is worked from the exact value, and each figure the stacked chart draws also goes out as a float
-(operator_min_value), so a rounded figure never draws a station lower than its exact time. Nothing here is kept.
+(cycle_min_value), so a rounded figure never draws a station lower than its exact cycle. Nothing here is kept.
 """
 
 import math
@@ -62,10 +72,25 @@ NAME_LENGTH = 100
 PLACES = 2
 
 
-def station_people(crews: list[int]) -> int:
-    """A station's people: the largest crew among its steps (the app's rule, decided with the owner on 2026-12-27; 0
-    for a station with none)."""
-    return max(crews, default=0)
+def station_people(operators: int, crews: list[int]) -> int:
+    """A station's people: its operators (at least 1) × the largest crew among its steps (the app's rule, decided with
+    the owner on 2026-12-27; 0 for a station with no steps)."""
+    return max(operators, 1) * max(crews, default=0)
+
+
+def station_output(times: list[Fraction]) -> Fraction | None:
+    """A station's output per hour: the sum over its operators of 60 ÷ that operator's time (parallel operators, each
+    doing the whole station's work on different pieces; the app's rule, decided with the owner on 2026-12-27). None
+    when the station has no time to work, which sets no limit on output."""
+    if not times or any(time <= 0 for time in times):
+        return None
+    return sum((Fraction(60) / time for time in times), Fraction(0))
+
+
+def labour_content(allowed: list[Fraction], crews: list[int]) -> Fraction:
+    """Labour content per piece, person-min: Σ (allowed minutes × crew), a crew's people each spending the step's
+    minutes on it (the app's rule, decided with the owner on 2026-12-27)."""
+    return sum((minutes * crew for minutes, crew in zip(allowed, crews, strict=True)), Fraction(0))
 
 
 def whole_machines(needed: Fraction) -> int:
@@ -167,7 +192,6 @@ def read_skill(raw: Any, steps: dict[str, int]) -> Skill:
             grades.append({"name": name, "pct": item.get("pct"), "_pct": pct})
     operators: list[dict[str, Any]] = []
     names: set[str] = set()
-    held: dict[int, str] = {}
     for n, item in enumerate(raw_operators, start=1):
         if not isinstance(item, dict):
             raise Malformed([f"skill: operator {n} must be an object"])
@@ -182,9 +206,6 @@ def read_skill(raw: Any, steps: dict[str, int]) -> Skill:
         station = item.get("station")
         if station is not None and (isinstance(station, bool) or not isinstance(station, int) or station < 1):
             raise Malformed([f"skill: operator {n}'s station must be a whole number from 1, or null"])
-        if station is not None and station in held:
-            problems.append({"field": "operator", "index": n, "name": name, "input": "station", "reason": "taken",
-                             "station": station, "other": held[station]})
         raw_marks = item.get("grades", {})
         if not isinstance(raw_marks, dict) or len(raw_marks) > len(steps):
             raise Malformed([f"skill: operator {n}'s grades must map step ids to grade names"])
@@ -201,8 +222,6 @@ def read_skill(raw: Any, steps: dict[str, int]) -> Skill:
                 marks[op_id] = grade
         if name is not None:
             names.add(name)
-            if station is not None and station not in held:
-                held[station] = name
         operators.append({"name": name, "rate_pct": item.get("rate_pct", DEFAULT_RATE), "_rate": rate,
                           "station": station, "grades": marks})
     if problems:
@@ -233,40 +252,61 @@ def drop_stray_grades(skill: Skill, stations: list[list[int]], operations: list[
 
 def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, Any]], allowed: list[Decimal],
           target: Decimal, scenario: dict[str, Any], per_piece: list[int]) -> dict[str, Any]:
-    """Each station's operator, time for that operator, people and machine types; the line's people; the machines.
-    A grade on a step outside its operator's station is dropped first (drop_stray_grades)."""
+    """Each station's operators, the time for each, its cycle, people and machine types; the line's people; the
+    machines. A grade on a step outside its operator's station is dropped first (drop_stray_grades)."""
     dropped = drop_stray_grades(skill, stations, operations)
-    by_station = {op["station"]: op for op in skill.operators if op["station"] is not None}
+    by_station: dict[int, list[dict[str, Any]]] = {}
+    for op in skill.operators:
+        if op["station"] is not None:
+            by_station.setdefault(op["station"], []).append(op)
     grade_pct = {grade["name"]: grade["_pct"] for grade in skill.grades}
     goal = Fraction(target)
     shown = []
     for number, members in enumerate(stations, start=1):
-        operator = by_station.get(number)
-        rate = operator["_rate"] if operator else Fraction(DEFAULT_RATE)
-        lines = []
-        total = Fraction(0)
-        for i in members:
-            op_id = operations[i]["op_id"]
-            grade = operator["grades"].get(op_id) if operator else None
-            pct = grade_pct[grade] if grade else rate
-            minutes = Fraction(allowed[i]) * 100 / pct
-            total += minutes
-            lines.append({"op_id": op_id, "grade": grade, "pct": figure(pct), "operator_min": figure(minutes),
-                          "operator_min_value": float(minutes)})
+        # The page's operators for this station, in list order; with none named, one operator at 100%.
+        workers: list[dict[str, Any] | None] = list(by_station.get(number, [])) or [None]
+        timed, times = [], []
+        for operator in workers:
+            rate = operator["_rate"] if operator else Fraction(DEFAULT_RATE)
+            lines = []
+            total = Fraction(0)
+            for i in members:
+                op_id = operations[i]["op_id"]
+                grade = operator["grades"].get(op_id) if operator else None
+                pct = grade_pct[grade] if grade else rate
+                minutes = Fraction(allowed[i]) * 100 / pct
+                total += minutes
+                lines.append({"op_id": op_id, "grade": grade, "pct": figure(pct), "operator_min": figure(minutes),
+                              "operator_min_value": float(minutes), "_exact": minutes})
+            times.append(total)
+            timed.append({"name": operator["name"] if operator else None, "rate_pct": figure(rate),
+                          "operator_min": figure(total), "operator_min_value": float(total), "steps_operator": lines})
+        output = station_output(times)
+        cycle = Fraction(60) / output if output is not None else Fraction(0)
+        # Each step's part of the cycle: the cycle × its average share of its operators' times (a sum of the cycle).
+        shares = []
+        for k, i in enumerate(members):
+            part = cycle * sum((t["steps_operator"][k]["_exact"] / time for t, time in zip(timed, times, strict=True)),
+                               Fraction(0)) / len(timed) if output is not None else Fraction(0)
+            shares.append({"op_id": operations[i]["op_id"], "cycle_min": figure(part), "cycle_min_value": float(part)})
+        for t in timed:
+            for line in t["steps_operator"]:
+                del line["_exact"]
         tools = []
         for i in members:
             tool = operations[i].get("machine_tool")
             if tool is not None and tool not in tools:
                 tools.append(tool)
         shown.append({
-            "operator": operator["name"] if operator else None,
-            "rate_pct": figure(rate),
-            "operator_min": figure(total),
-            "operator_min_value": float(total),
-            "over_target": total > goal,
-            "over_by_min": figure(total - goal) if total > goal else "0",
-            "steps_operator": lines,
-            "people": station_people([operations[i].get("crew_size", 1) for i in members]),
+            "operators": timed,
+            "cycle_min": figure(cycle),
+            "cycle_min_value": float(cycle),
+            "steps_cycle": shares,
+            # The exact times, for capacity (app/capacity.py); balance.py takes them out before answering.
+            "_times": times,
+            "over_target": cycle > goal,
+            "over_by_min": figure(cycle - goal) if cycle > goal else "0",
+            "people": station_people(len(timed), [operations[i].get("crew_size", 1) for i in members]),
             "machine_tools": tools,
         })
 

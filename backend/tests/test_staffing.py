@@ -6,14 +6,16 @@ formula is machines = (A × C) ÷ (B × 60 × D). The others are made up for the
 in app/staffing.py:
 
     step time for its operator = (allowed minutes) ÷ ((grade on the step, or else rate, %) ÷ (100))
-    station people             = the largest crew size among its steps (the app's rule)
+    station cycle              = (60) ÷ (sum over its operators of ((60) ÷ (station time for that operator)))
+    station people             = (its operators) × (the largest crew size among its steps)
     machines needed            = ((machine time per piece) × (demand)) ÷ ((available time) × (planned efficiency))
     whole machines             = the exact machines needed rounded up (the app's rule)
 
 the machine time per piece adding unattended run time per SPEC S6, which is not in Sarkar's formula; the grades from
 the ILO Factory Improvement Toolset, "Setting new lines: Sewing room operations", 2019, p. 17, Table 2. A figure whose
-division does not end is shown rounded half up to 2 decimals. The three rules marked the app's were decided with the
-owner on 2026-12-27.
+division does not end is shown rounded half up to 2 decimals. The rules marked the app's, and the cycle and people rules
+above (a crew does its step together; parallel operators each make whole pieces), were decided with the owner on
+2026-12-27.
 """
 
 from fractions import Fraction
@@ -80,7 +82,7 @@ def test_k06_worked_from_the_formula_gives_machines_needed_and_whole_machines_ro
                                  "piece_min": "7.25", "needed": "9.29", "whole": 10}]
     assert body["machine_inputs"] == {"demand_pieces": "400", "available_min": "480", "efficiency": "0.65"}
     # Run time keeps the machine busy, not the operator: the station's time for its operator is the allowed 6 only.
-    assert body["stations"][0]["operator_min"] == "6"
+    assert (body["stations"][0]["operators"][0]["operator_min"], body["stations"][0]["cycle_min"]) == ("6", "6")
 
 
 def test_a_machine_type_is_summed_over_its_steps_and_a_step_with_no_machine_needs_none(server: tuple[str, int]) -> None:
@@ -111,12 +113,12 @@ def test_a_grade_divides_the_allowed_minutes_of_its_step(server: tuple[str, int]
     status, body = answer(server, two, TARGET_080, skill)
     assert status == 200, body
     station = body["stations"][0]
-    assert station["steps_operator"] == [
+    assert station["operators"][0]["steps_operator"] == [
         {"op_id": "X", "grade": "B", "pct": "60", "operator_min": "1", "operator_min_value": 1.0},
         {"op_id": "Y", "grade": None, "pct": "100", "operator_min": "0.15", "operator_min_value": 0.15}]
-    assert (station["operator"], station["operator_min"], station["over_target"], station["over_by_min"]) == (
-        "Ana", "1.15", True, "0.35")
-    assert {"reason": "station_past_target", "station": 1, "operator_min": "1.15", "over_by_min": "0.35"} in body["flags"]
+    assert (station["operators"][0]["name"], station["operators"][0]["operator_min"], station["cycle_min"],
+            station["over_target"], station["over_by_min"]) == ("Ana", "1.15", "1.15", True, "0.35")
+    assert {"reason": "station_past_target", "station": 1, "cycle_min": "1.15", "over_by_min": "0.35"} in body["flags"]
     # The stations themselves are still proposed on allowed minutes.
     assert station["allowed_min"] == "0.75"
     assert body["grades"] == [{"name": "A", "pct": 100}, {"name": "B", "pct": 60}, {"name": "C", "pct": 40}]
@@ -126,24 +128,25 @@ def test_a_rate_divides_every_step_of_the_station(server: tuple[str, int], two: 
     # 80%: 0.6 ÷ 0.8 = 0.75 and 0.15 ÷ 0.8 = 0.1875; station 0.9375. At 90%: 0.75 ÷ 0.9 = 0.8333…, rounded to 0.83.
     status, body = answer(server, two, TARGET_080, {"operators": [{"name": "Ana", "rate_pct": 80, "station": 1}]})
     assert status == 200, body
-    assert [s["operator_min"] for s in body["stations"][0]["steps_operator"]] == ["0.75", "0.1875"]
-    assert body["stations"][0]["operator_min"] == "0.9375"
+    assert [s["operator_min"] for s in body["stations"][0]["operators"][0]["steps_operator"]] == ["0.75", "0.1875"]
+    assert body["stations"][0]["operators"][0]["operator_min"] == "0.9375"
     status, body = answer(server, two, TARGET_080, {"operators": [{"name": "Ana", "rate_pct": 90, "station": 1}]})
     assert status == 200, body
-    assert body["stations"][0]["operator_min"] == "0.83"
-    assert body["stations"][0]["rate_pct"] == "90"
+    assert body["stations"][0]["operators"][0]["operator_min"] == "0.83"
+    assert body["stations"][0]["operators"][0]["rate_pct"] == "90"
 
 
 def test_without_operators_every_station_is_worked_at_100_percent(server: tuple[str, int], two: dict[str, Any]) -> None:
     status, body = answer(server, two, TARGET_080)
     assert status == 200, body
     station = body["stations"][0]
-    assert (station["operator"], station["rate_pct"], station["operator_min"], station["allowed_min"]) == (
-        None, "100", "0.75", "0.75")
+    [only] = station["operators"]
+    assert (only["name"], only["rate_pct"], only["operator_min"], station["cycle_min"], station["allowed_min"]) == (
+        None, "100", "0.75", "0.75", "0.75")
     assert body["operators"] == []
 
 
-def test_under_the_current_rule_a_stations_people_are_its_largest_crew_and_the_line_sums_them(server: tuple[str, int], two: dict[str, Any]) -> None:
+def test_with_one_operator_a_stations_people_are_its_largest_crew_and_the_line_sums_them(server: tuple[str, int], two: dict[str, Any]) -> None:
     status, body = answer(server, two, TARGET_080)
     assert status == 200, body
     assert [s["people"] for s in body["stations"]] == [2]
@@ -154,6 +157,35 @@ def test_under_the_current_rule_a_stations_people_are_its_largest_crew_and_the_l
     assert [s["people"] for s in body["stations"]] == [2, 1]
     assert body["people_total"] == 3
     assert [s["crew_size"] for s in body["steps"]] == [2, 1]
+
+
+def test_parallel_operators_share_a_station_each_making_whole_pieces(server: tuple[str, int], two: dict[str, Any]) -> None:
+    # The app's rule (2026-12-27): Ana at 100% and Luis at 50% both work station 1 (X 0.6 crew 2, Y 0.15), each the
+    # whole station on different pieces. Ana 0.75 min, Luis 0.75 ÷ 0.5 = 1.5 min. Output 60 ÷ 0.75 + 60 ÷ 1.5 = 80 + 40
+    # = 120 an hour, so the cycle is 60 ÷ 120 = 0.5 min, within 0.80. People: 2 operators × the largest crew, 2 = 4.
+    skill = {"operators": [{"name": "Ana", "rate_pct": 100, "station": 1}, {"name": "Luis", "rate_pct": 50, "station": 1}]}
+    status, body = answer(server, two, TARGET_080, skill)
+    assert status == 200, body
+    station = body["stations"][0]
+    assert [(o["name"], o["operator_min"]) for o in station["operators"]] == [("Ana", "0.75"), ("Luis", "1.5")]
+    assert (station["cycle_min"], station["over_target"], station["people"], body["people_total"]) == ("0.5", False, 4, 4)
+    # Each step's part of the cycle: 0.5 × the average of its shares, (0.6 ÷ 0.75 + 1.2 ÷ 1.5) ÷ 2 = 0.8: 0.4; Y 0.1.
+    assert [(line["op_id"], line["cycle_min"]) for line in station["steps_cycle"]] == [("X", "0.4"), ("Y", "0.1")]
+    assert [(o["name"], o["station"]) for o in body["operators"]] == [("Ana", 1), ("Luis", 1)]
+    assert body["capacity"]["stations"][0]["per_hour"] == "120"
+    # Luis alone is past the line, at 1.5 min against 0.80: flagged on the station's cycle, not on one operator's time.
+    status, body = answer(server, two, TARGET_080, {"operators": [{"name": "Luis", "rate_pct": 50, "station": 1}]})
+    assert status == 200, body
+    assert {"reason": "station_past_target", "station": 1, "cycle_min": "1.5", "over_by_min": "0.7"} in body["flags"]
+
+
+def test_a_grade_counts_only_for_the_parallel_operator_who_has_it(server: tuple[str, int], two: dict[str, Any]) -> None:
+    # Ana at grade B on X: 0.6 ÷ 0.6 + 0.15 = 1.15 min; Luis at 100%: 0.75. Output 60 ÷ 1.15 + 60 ÷ 0.75 = 52.17… + 80.
+    skill = {"operators": [{"name": "Ana", "station": 1, "grades": {"X": "B"}}, {"name": "Luis", "station": 1}]}
+    status, body = answer(server, two, TARGET_080, skill)
+    assert status == 200, body
+    assert [o["operator_min"] for o in body["stations"][0]["operators"]] == ["1.15", "0.75"]
+    assert body["capacity"]["stations"][0]["per_hour"] == figure(Fraction(60) / Fraction(115, 100) + 80)
 
 
 def test_a_crew_size_left_out_of_the_file_counts_as_one(server: tuple[str, int], k06: dict[str, Any]) -> None:
@@ -174,7 +206,7 @@ def test_an_operator_moves_with_its_station_and_one_whose_station_is_dropped_has
     status, body = answer(server, two, TARGET_080, skill, stations=[["X"], ["Y"]], move={"op_id": "Y", "to": 3})
     assert status == 200, body
     assert [(o["name"], o["station"]) for o in body["operators"]] == [("Ana", 1), ("Luis", None)]
-    assert [s["operator"] for s in body["stations"]] == ["Ana", None]
+    assert [[o["name"] for o in s["operators"]] for s in body["stations"]] == [["Ana"], [None]]
 
 
 def test_a_proposal_leaves_an_operator_past_the_last_station_with_none(server: tuple[str, int], two: dict[str, Any]) -> None:
@@ -189,7 +221,7 @@ def test_an_edited_grade_list_is_used(server: tuple[str, int], two: dict[str, An
              "operators": [{"name": "Ana", "rate_pct": 100, "station": 1, "grades": {"X": "Trainee"}}]}
     status, body = answer(server, two, TARGET_080, skill)
     assert status == 200, body
-    assert body["stations"][0]["steps_operator"][0]["operator_min"] == "0.8"
+    assert body["stations"][0]["operators"][0]["steps_operator"][0]["operator_min"] == "0.8"
     assert body["grades"] == skill["grades"]
 
 
@@ -208,8 +240,6 @@ def test_an_edited_grade_list_is_used(server: tuple[str, int], two: dict[str, An
      {"field": "operator", "index": 1, "name": None, "input": "name", "reason": "blank"}),
     ({"operators": [{"name": "Ana", "station": 1}, {"name": "Ana", "station": 2}]},
      {"field": "operator", "index": 2, "name": "Ana", "input": "name", "reason": "repeated"}),
-    ({"operators": [{"name": "Ana", "station": 1}, {"name": "Luis", "station": 1}]},
-     {"field": "operator", "index": 2, "name": "Luis", "input": "station", "reason": "taken", "station": 1, "other": "Ana"}),
     ({"operators": [{"name": "Ana", "station": 1, "grades": {"X": "D"}}]},
      {"field": "operator", "index": 1, "name": "Ana", "input": "grade", "reason": "grade_not_in_list", "op_id": "X", "grade": "D"}),
     ({"operators": [{"name": "Ana", "station": 1, "grades": {"Q": "A"}}]},
@@ -232,7 +262,7 @@ def test_a_rate_grade_or_name_the_rules_do_not_allow_is_refused_by_name(
 def test_a_rate_of_exactly_200_percent_is_allowed(server: tuple[str, int], two: dict[str, Any]) -> None:
     status, body = answer(server, two, TARGET_080, {"operators": [{"name": "Ana", "rate_pct": 200, "station": 1}]})
     assert status == 200, body
-    assert body["stations"][0]["operator_min"] == "0.375"
+    assert body["stations"][0]["operators"][0]["operator_min"] == "0.375"
 
 
 @pytest.mark.parametrize("skill", ["fast", {"operators": "Ana"}, {"operators": [{"name": "Ana", "station": 0}]},
@@ -289,13 +319,15 @@ def test_each_figure_the_chart_draws_also_goes_out_as_a_float_so_a_rounded_one_i
     status, body = answer(server, ref, TARGET_080, skill, stations=[["P", "Q", "R", "S"]])
     assert status == 200, body
     station = body["stations"][0]
-    assert [line["operator_min"] for line in station["steps_operator"]] == ["0.20"] * 4
+    assert [line["operator_min"] for line in station["operators"][0]["steps_operator"]] == ["0.20"] * 4
+    # The chart draws the cycle's parts: with one operator, each step's time for that operator.
+    assert [line["cycle_min"] for line in station["steps_cycle"]] == ["0.20"] * 4
     assert station["over_target"] is True
-    assert (station["operator_min"], station["over_by_min"]) == ("0.82", "0.02")
-    assert sum(float(line["operator_min"]) for line in station["steps_operator"]) <= 0.80
-    drawn = sum(line["operator_min_value"] for line in station["steps_operator"])
+    assert (station["cycle_min"], station["over_by_min"]) == ("0.82", "0.02")
+    assert sum(float(line["cycle_min"]) for line in station["steps_cycle"]) <= 0.80
+    drawn = sum(line["cycle_min_value"] for line in station["steps_cycle"])
     assert drawn > 0.80
-    assert station["operator_min_value"] == pytest.approx(0.736 / 0.9)
+    assert station["cycle_min_value"] == pytest.approx(0.736 / 0.9)
 
 
 def test_a_grade_on_a_step_that_left_its_operators_station_is_dropped_and_named(
@@ -307,7 +339,7 @@ def test_a_grade_on_a_step_that_left_its_operators_station_is_dropped_and_named(
     assert body["grades_dropped"] == [{"operator": "Ana", "op_id": "Y", "grade": "B"}]
     assert body["operators"][0]["grades"] == {"X": "A"}
     # Y is worked at 100% by station 2, which names no operator: 0.15, not 0.15 ÷ 0.6.
-    assert body["stations"][1]["operator_min"] == "0.15"
+    assert body["stations"][1]["operators"][0]["operator_min"] == "0.15"
     # With the grade where it counts, nothing is dropped.
     status, body = answer(server, two, TARGET_080, skill, stations=[["X", "Y"]])
     assert status == 200, body

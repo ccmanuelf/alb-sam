@@ -101,7 +101,7 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["load", "takt", "stations", "skill"]
+        assert list(sections) == ["load", "takt", "stations", "skill", "capacity"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -354,7 +354,7 @@ def test_a_skill_example_in_the_guide_is_the_time_the_app_gives_the_operator(
         assert {g["name"]: g["pct"] for g in body["grades"]}[given["grade"]] == number(given["pct"], language)
     stated = re.fullmatch(SKILL[language]["time"].format(n=NUMBER), result)
     assert stated, f"{language}: cannot read the {name} result {result!r}"
-    assert body["stations"][0]["operator_min"] == as_decimal_text(stated["min"], language)
+    assert body["stations"][0]["operators"][0]["operator_min"] == as_decimal_text(stated["min"], language)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -370,3 +370,120 @@ def test_the_crew_example_in_the_guide_is_the_people_the_app_counts(server: tupl
     stated = re.fullmatch(SKILL[language]["people"], result)
     assert stated, f"{language}: cannot read the crew result {result!r}"
     assert body["stations"][0]["people"] == int(stated["people"])
+
+
+# The capacity section: each example builds the line it states (allowances 0%, so allowed minutes are the minutes it
+# gives, one station per step), sends it through the real stations route with its actual result when it states one, and
+# compares the app's figures with the guide's.
+CAPACITY = {
+    "en": {
+        "line": r"Two stations of one operator each, at (?P<a>{n}) and (?P<b>{n}) min; (?P<scenario>.+)",
+        "line_result": r"bottleneck station (?P<n>\d+); output (?P<hour>{n}) per hour; theoretical (?P<theo>{n}) per hour; "
+                       r"balance efficiency (?P<bal>{n})%; forecast (?P<fh>{n}) per hour, (?P<fs>{n}) per shift; "
+                       r"short by (?P<gh>{n}) per hour, (?P<gs>{n}) per shift",
+        "parallel": r"One station of (?P<min>{n}) min with (?P<operators>\d+) operators",
+        "parallel_result": r"output (?P<hour>{n}) per hour",
+        "crew": r"One station of (?P<min>{n}) min with a crew of (?P<crew>\d+)",
+        "crew_result": r"output (?P<hour>{n}) per hour",
+        "actual": r"A line of one station of (?P<min>{n}) min; (?P<pieces>{n}) pieces made, (?P<worked>{n}) min worked, "
+                  r"off-standard (?P<a>{n}) and (?P<b>{n}) min",
+        "actual_result": r"earned (?P<earned>{n}) min; on-standard efficiency (?P<on>{n})%; global efficiency (?P<glob>{n})%",
+        "islam": r"One station of (?P<min>{n}) min with (?P<operators>\d+) operators; (?P<scenario>[^;]+); (?P<pieces>{n}) pieces "
+                 r"made, (?P<worked>{n}) min worked",
+        "islam_result": r"efficiency over the scenario's available time (?P<scen>{n})%; global efficiency (?P<glob>{n})%",
+    },
+    "es": {
+        "line": r"Dos estaciones de un operario cada una, de (?P<a>{n}) y (?P<b>{n}) min; (?P<scenario>.+)",
+        "line_result": r"cuello de botella estación (?P<n>\d+); producción (?P<hour>{n}) por hora; teórica (?P<theo>{n}) por "
+                       r"hora; eficiencia de balanceo (?P<bal>{n})%; pronóstico (?P<fh>{n}) por hora, (?P<fs>{n}) por turno; "
+                       r"faltan (?P<gh>{n}) por hora, (?P<gs>{n}) por turno",
+        "parallel": r"Una estación de (?P<min>{n}) min con (?P<operators>\d+) operarios",
+        "parallel_result": r"producción (?P<hour>{n}) por hora",
+        "crew": r"Una estación de (?P<min>{n}) min con una cuadrilla de (?P<crew>\d+)",
+        "crew_result": r"producción (?P<hour>{n}) por hora",
+        "actual": r"Una línea de una estación de (?P<min>{n}) min; (?P<pieces>{n}) piezas hechas, (?P<worked>{n}) min "
+                  r"trabajados, fuera de estándar (?P<a>{n}) y (?P<b>{n}) min",
+        "actual_result": r"ganados (?P<earned>{n}) min; eficiencia en estándar (?P<on>{n})%; eficiencia global (?P<glob>{n})%",
+        "islam": r"Una estación de (?P<min>{n}) min con (?P<operators>\d+) operarios; (?P<scenario>[^;]+); (?P<pieces>{n}) "
+                 r"piezas hechas, (?P<worked>{n}) min trabajados",
+        "islam_result": r"eficiencia sobre el tiempo disponible del escenario (?P<scen>{n})%; eficiencia global (?P<glob>{n})%",
+    },
+}
+
+
+def capacity_example(language: str, name: str) -> tuple[re.Match[str], re.Match[str]]:
+    example = guide(language)["sections"]["capacity"]["examples"][name]
+    given = re.fullmatch(CAPACITY[language][name].format(n=NUMBER), example["given"])
+    assert given, f"{language}: cannot read the {name} example {example['given']!r}"
+    result = re.fullmatch(CAPACITY[language][f"{name}_result"].format(n=NUMBER), example["result"])
+    assert result, f"{language}: cannot read the {name} result {example['result']!r}"
+    return given, result
+
+
+def capacity_of(server: tuple[str, int], key: str, minutes: list[float], scenario: dict[str, float],
+                crew: int = 1, actual: dict[str, Any] | None = None, operators: int = 0) -> dict[str, Any]:
+    ref = skill_line(server, key, [{"op_id": f"S{n}", "operation": f"Step {n}", "predecessors": [f"S{n - 1}"] if n > 1 else [],
+                                    "basic_time_min": value, "crew_size": crew} for n, value in enumerate(minutes, start=1)])
+    body: dict[str, Any] = {"sequence": ref, "scenario": scenario, "stations": [[f"S{n}"] for n in range(1, len(minutes) + 1)]}
+    if actual is not None:
+        body["actual"] = actual
+    if operators:
+        # Parallel operators, all at station 1, each at 100%.
+        body["skill"] = {"operators": [{"name": f"Operator {n}", "rate_pct": 100, "station": 1}
+                                       for n in range(1, operators + 1)]}
+    status, answer = post(server, "/api/balance/stations", json.dumps(body).encode())
+    assert status == 200, answer
+    return answer["capacity"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_capacity_line_example_in_the_guide_is_what_the_app_works_out(server: tuple[str, int], language: str) -> None:
+    given, stated = capacity_example(language, "line")
+    cap = capacity_of(server, f"guide-capacity-line-{language}",
+                      [number(given["a"], language), number(given["b"], language)], parse_given(given["scenario"], language))
+    line = cap["line"]
+    assert line["bottleneck"] == int(stated["n"])
+    assert [line[k] for k in ("per_hour", "theoretical_per_hour", "balance_efficiency_pct", "forecast_per_hour",
+                              "forecast_per_shift", "gap_per_hour", "gap_per_shift")] == [
+        as_decimal_text(stated[g], language) for g in ("hour", "theo", "bal", "fh", "fs", "gh", "gs")]
+    assert line["short"] is True
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_parallel_operators_example_in_the_guide_is_what_the_app_works_out(server: tuple[str, int], language: str) -> None:
+    given, stated = capacity_example(language, "parallel")
+    cap = capacity_of(server, f"guide-capacity-parallel-{language}", [number(given["min"], language)], ROOMY,
+                      operators=int(given["operators"]))
+    assert len(cap["stations"][0]["operators"]) == int(given["operators"])
+    assert cap["stations"][0]["per_hour"] == as_decimal_text(stated["hour"], language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_capacity_crew_example_in_the_guide_is_what_the_app_works_out(server: tuple[str, int], language: str) -> None:
+    given, stated = capacity_example(language, "crew")
+    cap = capacity_of(server, f"guide-capacity-crew-{language}", [number(given["min"], language)], ROOMY,
+                      crew=int(given["crew"]))
+    assert cap["stations"][0]["per_hour"] == as_decimal_text(stated["hour"], language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_actual_result_example_in_the_guide_is_what_the_app_works_out(server: tuple[str, int], language: str) -> None:
+    given, stated = capacity_example(language, "actual")
+    cap = capacity_of(server, f"guide-capacity-actual-{language}", [number(given["min"], language)], ROOMY, actual={
+        "pieces_made": number(given["pieces"], language), "minutes_worked": number(given["worked"], language),
+        "off_standard_min": [number(given["a"], language), number(given["b"], language)]})
+    actual = cap["actual"]
+    assert [actual["earned_min"], actual["on_standard_pct"], actual["global_pct"]] == [
+        as_decimal_text(stated[g], language) for g in ("earned", "on", "glob")]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_islams_published_example_in_the_guide_is_what_the_app_works_out(server: tuple[str, int], language: str) -> None:
+    given, stated = capacity_example(language, "islam")
+    cap = capacity_of(server, f"guide-capacity-islam-{language}", [number(given["min"], language)],
+                      parse_given(given["scenario"], language), operators=int(given["operators"]), actual={
+                          "pieces_made": number(given["pieces"], language),
+                          "minutes_worked": number(given["worked"], language)})
+    assert cap["inputs"]["operators"] == int(given["operators"])
+    assert [cap["actual"]["scenario_pct"], cap["actual"]["global_pct"]] == [
+        as_decimal_text(stated[g], language) for g in ("scen", "glob")]

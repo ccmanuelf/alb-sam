@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { Balance, MoveProblem, SequenceRef, Skill, SkillProblem, TaktInputs } from '@/lib/api'
+import type { ActualProblem, Balance, BalanceStation, MoveProblem, SequenceRef, Skill, SkillProblem, StationOperator, TaktInputs } from '@/lib/api'
+import type { ActualForm } from '@/lib/capacity'
 import type { GradeRow, OperatorRow } from '@/lib/staffing'
-import { IconAlertTriangle, IconArrowsExchange, IconLayoutColumns } from '@tabler/icons-vue'
+import { IconAlertTriangle, IconArrowsExchange, IconLayoutColumns, IconUserPlus } from '@tabler/icons-vue'
 import { useEventListener } from '@vueuse/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,8 +11,10 @@ import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 import Field from '@/components/shared/Field.vue'
 import { api, ApiError } from '@/lib/api'
 import { allowed, chartAction, flagText, refusalText, stackedChart } from '@/lib/balance'
-import { droppedText, gradeRows, skillRequest, staffed, withoutDropped } from '@/lib/staffing'
+import { actualRequest, emptyActual } from '@/lib/capacity'
+import { droppedText, gradeRows, skillRequest, staffed, withOperator, withoutDropped } from '@/lib/staffing'
 import { minutes } from '@/lib/takt'
+import CapacityPanel from '@/screens/CapacityPanel.vue'
 import StaffingPanel from '@/screens/StaffingPanel.vue'
 
 // Stations for the open sequence against its takt scenario (SPEC S3, D2, AC3). The backend proposes them by ranked
@@ -21,10 +24,12 @@ import StaffingPanel from '@/screens/StaffingPanel.vue'
 // bar or on the new-station column moves it there (lib/balance.ts, chartAction). A canvas can't be reached by keyboard,
 // so the form below the chart makes the same move for the keyboard and a screen reader, through the same route.
 // Nothing is kept: the stations last while the page is open, and the page sends them with each move, with its operators
-// and grade list (StaffingPanel), so every figure for an operator, people and machines is the backend's too. After a
+// and grade list (StaffingPanel); a station may be given more operators, working in parallel, from its own list, so every figure for an operator, people and machines is the backend's too. After a
 // proposal or a move, a station with no operator gets one (lib/staffing.ts, staffed); an edit to the operators or the
 // grades works the same stations out again shortly after the typing pauses. A grade the backend drops, because its
-// step is no longer in its operator's station, is taken off the operator's row too, and the page says so.
+// step is no longer in its operator's station, is taken off the operator's row too, and the page says so. The
+// capacity panel under them shows the backend's output from the slowest station and the balance measures; its actual
+// result's fields go with every request too, and an edit to them works the same stations out again the same way.
 const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null }>()
 const { t, locale } = useI18n()
 
@@ -43,6 +48,9 @@ const operators = ref<OperatorRow[]>([])
 const grades = ref<GradeRow[]>([])
 const gradesHeld = ref(false)
 const skillProblems = ref<SkillProblem[]>([])
+// The actual result's fields (CapacityPanel), sent with each request while any is filled in.
+const actual = ref<ActualForm>(emptyActual())
+const actualProblems = ref<ActualProblem[]>([])
 let asked = 0
 let againAfter = false
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -83,6 +91,7 @@ async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => vo
     refused.value = []
     failure.value = []
     skillProblems.value = []
+    actualProblems.value = []
     after?.(answer)
     if (answer.grades_dropped.length) {
       operators.value = withoutDropped(operators.value, answer.grades_dropped)
@@ -94,7 +103,8 @@ async function ask(work: () => Promise<Balance>, after?: (answer: Balance) => vo
       return
     refused.value = error instanceof ApiError ? error.moveRefused : []
     skillProblems.value = error instanceof ApiError ? error.skillRefused : []
-    failure.value = refused.value.length || skillProblems.value.length ? [] : failed(error)
+    actualProblems.value = error instanceof ApiError ? error.actualRefused : []
+    failure.value = refused.value.length || skillProblems.value.length || actualProblems.value.length ? [] : failed(error)
   }
   finally {
     if (mine === asked) {
@@ -115,7 +125,7 @@ function propose() {
   const sent = operators.value.slice()
   movedNote.value = ''
   droppedNote.value = []
-  ask(() => api.balance(props.sequence, scenario, skill()), answer => restaff(answer, sent))
+  ask(() => api.balance(props.sequence, scenario, skill(), actualRequest(actual.value)), answer => restaff(answer, sent))
 }
 
 // One move, from the form or from the chart, through the backend's route.
@@ -127,7 +137,7 @@ function send(opId: string, to: number) {
   const sent = operators.value.slice()
   movedNote.value = ''
   droppedNote.value = []
-  ask(() => api.restation(props.sequence, scenario, stations, { op_id: opId, to }, skill()), (answer) => {
+  ask(() => api.restation(props.sequence, scenario, stations, { op_id: opId, to }, skill(), actualRequest(actual.value)), (answer) => {
     restaff(answer, sent)
     if (answer.moved)
       movedNote.value = t('balance.moved', { step: answer.moved.op_id, to: answer.moved.to })
@@ -168,40 +178,61 @@ function again() {
   if (props.scenario && balance.value) {
     const scenario = props.scenario
     const stations = balance.value.stations.map(station => station.op_ids)
-    ask(() => api.restation(props.sequence, scenario, stations, undefined, skill()), undefined, true)
+    ask(() => api.restation(props.sequence, scenario, stations, undefined, skill(), actualRequest(actual.value)), undefined, true)
   }
 }
 
 watch(() => props.scenario, again, { deep: true })
-// An edit to the operators or the grades: asked again shortly after the typing pauses.
-watch([operators, grades], () => {
+// An edit to the operators, the grades or the actual result: asked again shortly after the typing pauses.
+watch([operators, grades, actual], () => {
   clearTimeout(timer)
   timer = setTimeout(again, 200)
 }, { deep: true })
 onBeforeUnmount(() => clearTimeout(timer))
 
-// The operator who works a station, and that operator's grade on one of its steps ('' for none: the step is worked at
-// the operator's rate). A grade picked here is the station's operator's, on that step.
-function operatorAt(number: number): OperatorRow | undefined {
-  return operators.value.find(op => op.station === number)
+// The operators who work a station, in list order: parallel operators, each doing the whole station's work on
+// different pieces. Each has a column in the station's step list, with its time for each step (the backend's, matched
+// by name) and its grade on that step ('' for none: the step is worked at the operator's rate). A station the page
+// names no operator for has one column, worked at 100%, with no grade to pick.
+interface Column {
+  row: OperatorRow | undefined
+  timed: StationOperator | undefined
 }
 
-function setGrade(number: number, opId: string, grade: string) {
-  const operator = operatorAt(number)
-  if (!operator)
-    return
-  const marks = { ...operator.grades }
+function columns(station: BalanceStation): Column[] {
+  const rows = operators.value.filter(op => op.station === station.number)
+  if (!rows.length)
+    return [{ row: undefined, timed: station.operators[0] }]
+  return rows.map(row => ({ row, timed: station.operators.find(op => op.name !== null && op.name === row.name.trim()) }))
+}
+
+function stepTime(column: Column, opId: string): string {
+  return column.timed?.steps_operator.find(line => line.op_id === opId)?.operator_min ?? ''
+}
+
+function setGrade(row: OperatorRow, opId: string, grade: string) {
+  const marks = { ...row.grades }
   if (grade)
     marks[opId] = grade
   else
     delete marks[opId]
-  operator.grades = marks
+  row.grades = marks
+}
+
+// One more operator at a station, working in parallel with the ones it has.
+function addToStation(number: number) {
+  operators.value = withOperator(operators.value, number, n => t('staffing.defaultName', { n }))
+}
+
+function operatorText(operator: StationOperator): string {
+  return operator.name
+    ? t('staffing.stationOperator', { name: operator.name, rate: allowed(operator.rate_pct, locale.value), value: allowed(operator.operator_min, locale.value) })
+    : t('staffing.noOperator', { value: allowed(operator.operator_min, locale.value) })
 }
 
 const chart = computed(() => (balance.value ? stackedChart(balance.value, t, locale.value, selected.value) : null))
 const flags = computed(() => (balance.value ? balance.value.flags.map(flag => flagText(flag, balance.value!, t, locale.value)) : []))
 const steps = computed(() => new Map((balance.value?.steps ?? []).map(step => [step.op_id, step])))
-const timed = computed(() => new Map((balance.value?.stations ?? []).flatMap(station => station.steps_operator.map(line => [line.op_id, line] as const))))
 const stationOf = computed(() => new Map((balance.value?.stations ?? []).flatMap(station => station.op_ids.map(id => [id, station.number] as const))))
 const targets = computed(() => {
   const count = balance.value?.stations.length ?? 0
@@ -293,7 +324,8 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
             <StatusChip v-if="station.over_target" tone="danger" chip :label="t('balance.pastTarget')" />
           </h3>
           <p class="mb-1 flex flex-wrap gap-x-4 text-label font-normal">
-            <span data-testid="station-operator">{{ station.operator ? t('staffing.stationOperator', { name: station.operator, rate: allowed(station.rate_pct, locale), value: allowed(station.operator_min, locale) }) : t('staffing.noOperator', { value: allowed(station.operator_min, locale) }) }}</span>
+            <span v-for="(operator, k) in station.operators" :key="k" data-testid="station-operator">{{ operatorText(operator) }}</span>
+            <span v-if="station.operators.length > 1" data-testid="station-cycle">{{ t('staffing.cycle', { count: station.operators.length, value: allowed(station.cycle_min, locale) }) }}</span>
             <span data-testid="station-people">{{ t('staffing.people', { n: station.people }) }}</span>
             <span v-if="station.machine_tools.length" data-testid="station-machines">{{ t('staffing.machinesAt', { tools: station.machine_tools.join(', ') }) }}</span>
           </p>
@@ -305,8 +337,10 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
                   <th scope="col">{{ t('sequences.operation') }}</th>
                   <th scope="col" class="num">{{ t('balance.allowedCol') }}</th>
                   <th scope="col" class="num">{{ t('balance.weightCol') }}</th>
-                  <th scope="col" class="num">{{ t('staffing.operatorCol') }}</th>
-                  <th scope="col">{{ t('staffing.gradeCol') }}</th>
+                  <template v-for="(column, c) in columns(station)" :key="c">
+                    <th scope="col" class="num">{{ columns(station).length > 1 ? t('staffing.operatorColFor', { name: column.row?.name }) : t('staffing.operatorCol') }}</th>
+                    <th scope="col">{{ columns(station).length > 1 ? t('staffing.gradeColFor', { name: column.row?.name }) : t('staffing.gradeCol') }}</th>
+                  </template>
                 </tr>
               </thead>
               <tbody>
@@ -315,24 +349,29 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
                   <td>{{ steps.get(id)?.operation }}</td>
                   <td class="num">{{ allowed(steps.get(id)?.allowed_min ?? '0', locale) }}</td>
                   <td class="num">{{ allowed(steps.get(id)?.weight_min ?? '0', locale) }}</td>
-                  <td class="num" data-testid="step-operator-min">{{ allowed(timed.get(id)?.operator_min ?? '0', locale) }}</td>
-                  <td>
-                    <select
-                      class="pick grade"
-                      :value="operatorAt(station.number)?.grades[id] ?? ''"
-                      :disabled="!operatorAt(station.number)"
-                      :aria-label="t('staffing.gradeFor', { name: operatorAt(station.number)?.name ?? t('staffing.noStation'), step: id })"
-                      data-testid="grade-pick"
-                      @change="setGrade(station.number, id, ($event.target as HTMLSelectElement).value)"
-                    >
-                      <option value="">{{ t('staffing.atRate') }}</option>
-                      <option v-for="grade in grades" :key="grade.name" :value="grade.name">{{ grade.name }}</option>
-                    </select>
-                  </td>
+                  <template v-for="(column, c) in columns(station)" :key="c">
+                    <td class="num" data-testid="step-operator-min">{{ allowed(stepTime(column, id), locale) }}</td>
+                    <td>
+                      <select
+                        class="pick grade"
+                        :value="column.row?.grades[id] ?? ''"
+                        :disabled="!column.row"
+                        :aria-label="t('staffing.gradeFor', { name: column.row?.name ?? t('staffing.noStation'), step: id })"
+                        data-testid="grade-pick"
+                        @change="column.row && setGrade(column.row, id, ($event.target as HTMLSelectElement).value)"
+                      >
+                        <option value="">{{ t('staffing.atRate') }}</option>
+                        <option v-for="grade in grades" :key="grade.name" :value="grade.name">{{ grade.name }}</option>
+                      </select>
+                    </td>
+                  </template>
                 </tr>
               </tbody>
             </table>
           </div>
+          <button type="button" class="obtn mt-2" data-testid="add-to-station" @click="addToStation(station.number)">
+            <IconUserPlus class="ic" aria-hidden="true" />{{ t('staffing.addToStation', { n: station.number }) }}
+          </button>
         </section>
       </div>
 
@@ -341,6 +380,8 @@ const shown = computed(() => Boolean(balance.value && props.scenario))
       </p>
 
       <StaffingPanel v-model:operators="operators" v-model:grades="grades" :balance="balance" :problems="skillProblems" />
+
+      <CapacityPanel v-model:actual="actual" :balance="balance" :problems="actualProblems" />
     </div>
   </section>
 </template>

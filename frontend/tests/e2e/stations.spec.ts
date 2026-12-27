@@ -100,9 +100,9 @@ test('stations are proposed by ranked positional weight, with a stacked chart an
   expect((await api.json()).stations.map((station: { op_ids: string[] }) => station.op_ids)).toEqual([['S10', 'S25'], ['S20']])
 
   const chart = balance.getByTestId('balance-chart')
-  await expect(chart.getByRole('img')).toHaveAttribute('aria-label', 'Stacked chart: 2 stations, each bar its steps\' minutes for the station\'s operator, with takt at 1.00 min and the target cycle line at 0.80 min.')
+  await expect(chart.getByRole('img')).toHaveAttribute('aria-label', 'Stacked chart: 2 stations, each bar a station\'s cycle with its steps stacked, with takt at 1.00 min and the target cycle line at 0.80 min.')
   await expect(chart.getByTestId('balance-key').getByRole('listitem')).toHaveText([
-    'Each bar is a station, its steps stacked at their minutes for its operator; a red bar is past the target line',
+    'Each bar is a station\'s cycle, its steps stacked at their part of it (with one operator, their minutes for that operator); a red bar is past the target line',
     'Dashed line: takt, 1.00 min',
     'Solid line: target cycle, 0.80 min',
   ])

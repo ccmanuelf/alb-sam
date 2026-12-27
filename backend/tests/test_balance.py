@@ -88,7 +88,7 @@ def numbers(item: Any) -> Any:
     if isinstance(item, list):
         return [numbers(i) for i in item]
     if isinstance(item, dict):
-        return {k: Decimal(v) if k in ("allowed_min", "weight_min", "over_by_min", "operator_min") else numbers(v) for k, v in item.items()}
+        return {k: Decimal(v) if k in ("allowed_min", "weight_min", "over_by_min", "cycle_min") else numbers(v) for k, v in item.items()}
     return item
 
 
@@ -144,7 +144,7 @@ def test_the_hand_worked_example_gives_the_stations_derived_by_hand(server: tupl
     ]
     assert figures["flags"] == [
         {"reason": "step_longer_than_target", "op_id": "H", "station": 3, "allowed_min": Decimal("0.920")},
-        {"reason": "station_past_target", "station": 3, "operator_min": Decimal("0.920"), "over_by_min": Decimal("0.120")},
+        {"reason": "station_past_target", "station": 3, "cycle_min": Decimal("0.920"), "over_by_min": Decimal("0.120")},
     ]
     # Exact figures, written as the page shows them: no trailing zeros, no exponent.
     assert [s["allowed_min"] for s in body["stations"]] == ["0.77", "0.6", "0.92", "0.575"]
@@ -179,7 +179,7 @@ def test_a_move_past_the_target_line_is_made_and_flagged(server: tuple[str, int]
     assert [(s["number"], s["op_ids"], s["allowed_min"]) for s in figures["stations"]] == [
         (1, ["A", "B", "C", "E"], Decimal("1.370")), (2, ["H"], Decimal("0.920")), (3, ["D", "F"], Decimal("0.575")),
     ]
-    assert {"reason": "station_past_target", "station": 1, "operator_min": Decimal("1.370"),
+    assert {"reason": "station_past_target", "station": 1, "cycle_min": Decimal("1.370"),
             "over_by_min": Decimal("0.570")} in figures["flags"]
     assert body["moved"] == {"op_id": "B", "from": 2, "to": 1}
 

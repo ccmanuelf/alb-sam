@@ -26,7 +26,9 @@ test('a valid file loads, shows its steps read only, and stays in the list after
   await expect(page.getByTestId('step-table').locator('input')).toHaveCount(0)
 
   await page.reload()
-  const row = page.getByTestId('sequence-table').getByRole('row', { name: /Product 1/ })
+  // Other shared examples may be loaded too, so the row is the one with this sequence's own Open button.
+  const row = page.getByTestId('sequence-table').getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Open Product 1, version 3' }) })
   await expect(row).toContainText('3')
   await row.getByRole('button', { name: 'Open Product 1, version 3' }).click()
   await expect(page.getByTestId('shown-sequence').getByRole('heading', { name: 'Product 1, version 3' })).toBeVisible()

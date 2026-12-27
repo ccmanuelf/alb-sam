@@ -184,15 +184,15 @@
       "newStation": "New station",
       "howToMove": "To move a step on the chart, click its segment, then another station's bar or New station.",
       "selected": "{step} selected, in station {n}: click another station's bar, or New station, to move it there. Escape, or a click on it again, clears the selection.",
-      "axis": "Minutes per piece for the operator",
-      "aria": "Stacked chart: {count} stations, each bar its steps' minutes for the station's operator, with takt at {takt} min and the target cycle line at {target} min.",
-      "keyBars": "Each bar is a station, its steps stacked at their minutes for its operator; a red bar is past the target line",
+      "axis": "Station cycle, minutes per piece",
+      "aria": "Stacked chart: {count} stations, each bar a station's cycle with its steps stacked, with takt at {takt} min and the target cycle line at {target} min.",
+      "keyBars": "Each bar is a station's cycle, its steps stacked at their part of it (with one operator, their minutes for that operator); a red bar is past the target line",
       "keyTarget": "Solid line: target cycle, {value} min"
     }
   },
   "staffing": {
     "heading": "Operators, crews and machines",
-    "help": "One operator works each station, at a performance rate, 100% unless you change it, or at a grade on a step where you pick one. The chart and the target-line flag use each station's time for its operator. Nothing here is saved.",
+    "help": "Each station has one operator, or more working in parallel, each doing the whole station's work on different pieces: add one with the button under the station's steps. Each works at a performance rate, 100% unless you change it, or at a grade on a step where you pick one. The chart and the target-line flag use each station's cycle, 60 ÷ its output per hour, which for one operator is that operator's time. Nothing here is saved.",
     "operatorsHeading": "Operators",
     "operatorName": "Operator",
     "rate": "Rate, %",
@@ -201,6 +201,7 @@
     "remove": "Remove",
     "removeNamed": "Remove {name}",
     "addOperator": "Add an operator",
+    "addToStation": "Add an operator to station {n}",
     "defaultName": "Operator {n}",
     "operatorN": "Operator row {n}",
     "gradeN": "Grade row {n}",
@@ -210,11 +211,14 @@
     "gradePct": "Percent of target, %",
     "addGrade": "Add a grade",
     "gradeCol": "Grade",
+    "gradeColFor": "Grade, {name}",
     "atRate": "At the rate",
     "operatorCol": "Min for operator",
+    "operatorColFor": "Min for {name}",
     "gradeFor": "Grade of {name} on {step}",
     "stationOperator": "{name} at {rate}%: {value} min",
     "noOperator": "No operator named, at 100%: {value} min",
+    "cycle": "Cycle with {count} operators: {value} min",
     "people": "People: {n}",
     "machinesAt": "Machines: {tools}",
     "peopleTotal": "People on the line: {n}",
@@ -242,9 +246,6 @@
           "not_positive": "{who}: the rate must be more than 0%.",
           "over_200": "{who}: the rate cannot be over 200%."
         },
-        "station": {
-          "taken": "{who}: station {station} already has {other}."
-        },
         "grade": {
           "grade_not_in_list": "{who}: grade {grade} on {step} is not in the grade list.",
           "not_a_step": "{who}: {step} is not a step in the stations."
@@ -268,24 +269,115 @@
     "math": {
       "heading": "The math behind operators, crews and machines",
       "stepTime": "{step} time for its operator, min",
+      "stepTimeFor": "{step} time for {name}, min",
       "allowed": "Allowed minutes of {step}",
       "ratePct": "Rate, %",
       "gradePct": "Grade {grade}, %",
       "stationTime": "Station {n} time for its operator, min",
+      "stationTimeFor": "Station {n} time for {name}, min",
+      "unnamed": "the unnamed operator",
       "crew": "Crew of {step}",
+      "operators": "Station {n} operators",
+      "largestCrew": "Station {n} largest crew",
       "people": "Station {n} people",
-      "stationResult": "{value} min, {people} people",
+      "cycle": "Station {n} cycle, min",
+      "stationResult": "cycle {value} min, {people} people",
       "piece": "Machine time per piece, {tool}, min",
       "allowedOf": "Allowed minutes of its steps",
       "runOf": "Run minutes of its steps",
       "needed": "Machines needed, {tool}",
       "whole": "Whole machines, {tool}",
       "machineResult": "{value} needed, {whole} whole",
-      "rules": "A station's people are the largest crew among its steps, and the line's people the sum over its stations; the rate and grades are the named operator's. Run time counts toward machine time, not the operator's."
+      "rules": "A crew does its step together, so it does not shorten it. A station's people are its operators × the largest crew among its steps, and the line's people the sum over its stations. Parallel operators each do the whole station's work on different pieces, each at their own rate and grades. Run time counts toward machine time, not the operator's."
     },
     "droppedGrade": "{name}'s grade {grade} on {step} was dropped: the step is no longer in {name}'s station.",
     "clearedGrade": "Grade {grade} was renamed or removed, so the marks that used it were cleared: {marks}.",
     "mark": "{name} on {step}"
+  },
+  "capacity": {
+    "heading": "Capacity and balance measures",
+    "help": "Output in pieces comes from the slowest station, never the average. A station's output per hour is the sum, over its operators, of 60 ÷ that operator's time: parallel operators each make whole pieces, and a crew does its step together. Hours are working detail. Nothing here is saved.",
+    "none": "No station has time to work (every step is 0 allowed minutes), so no output rule applies.",
+    "noLimit": "no limit",
+    "shortHeading": "Below the demand",
+    "meetsHeading": "Meets the demand",
+    "short": "The line's forecast is {forecast} pieces a shift ({forecastHour} an hour) against a demand of {demand} ({demandHour} an hour): short by {gap} pieces a shift, {gapHour} an hour. It covers {covers}% of the demand.",
+    "meets": "The line's forecast is {forecast} pieces a shift ({forecastHour} an hour) against a demand of {demand} ({demandHour} an hour). It covers {covers}% of the demand.",
+    "bottleneck": "Bottleneck",
+    "bottleneckValue": "Station {n} ({name}; people: {people}): cycle {value} min",
+    "noOperator": "no operator named, at 100%",
+    "output": "Output from the slowest station",
+    "pair": "{hour} pieces an hour; {shift} a shift of {available} min",
+    "forecast": "Forecast at {pct}% planned efficiency",
+    "theoretical": "Theoretical output, every operator busy all the time",
+    "perHour": "{value} pieces an hour",
+    "balanceEfficiency": "Balance efficiency",
+    "perOperator": "Pieces per operator ({n} operators)",
+    "stationCol": "Station",
+    "peopleCol": "People",
+    "cycleCol": "Cycle, min",
+    "hourCol": "Pieces an hour",
+    "forecastHourCol": "Forecast an hour",
+    "forecastShiftCol": "Forecast a shift",
+    "actual": {
+      "heading": "Line efficiency from an actual result",
+      "help": "Optional. Enter what the line made: the pieces made, the minutes worked by all its operators together (23 operators for 600 min are 13800 min), and each off-standard spell in minutes, which are summed.",
+      "field": {
+        "pieces_made": "Pieces made",
+        "minutes_worked": "Minutes worked, all operators together",
+        "off_standard_min": "Off-standard minutes"
+      },
+      "item": "Off-standard item {n}, min",
+      "removeItem": "Remove off-standard item {n}",
+      "addItem": "Add off-standard minutes",
+      "refused": "This actual result was not used; the figures here are from the last one that was:",
+      "problem": {
+        "blank": "{input}: enter a number. A blank is not read as 0.",
+        "not_a_number": "{input}: not a number.",
+        "negative": "{input}: cannot be below 0.",
+        "not_positive": "{input}: must be more than 0.",
+        "too_large": "{input}: too large; keep it under {limit}.",
+        "not_below_worked": "Off-standard minutes add up to {total}, not below the {worked} minutes worked, so no minutes would be left on standard."
+      }
+    },
+    "math": {
+      "heading": "The math behind capacity",
+      "sixty": "60",
+      "operators": "Operators",
+      "labour": "Labour content per piece, min",
+      "stationOutput": "Output per hour, station {n}",
+      "stationsStep": "Each station's output",
+      "stationsResult": "{count} stations with time to work",
+      "perHour": "Line output per hour",
+      "perShift": "Line output per shift",
+      "lineStep": "Output from the slowest station",
+      "lineResult": "Station {n}: {hour} an hour, {shift} a shift",
+      "theoretical": "Theoretical output per hour",
+      "balance": "Balance efficiency, %",
+      "balanceStep": "Theoretical output and balance efficiency",
+      "forecastHour": "Forecast per hour",
+      "forecastShift": "Forecast per shift",
+      "forecastStep": "Forecast at planned efficiency",
+      "pair": "{hour} an hour, {shift} a shift",
+      "perOperatorHour": "Pieces per operator per hour",
+      "perOperatorShift": "Pieces per operator per shift",
+      "perOperatorStep": "Pieces per operator",
+      "demandHour": "Demand per hour",
+      "covers": "Covers, % of demand",
+      "gapHour": "Gap per hour",
+      "gapShift": "Gap per shift",
+      "demandStep": "Against the demand",
+      "shortResult": "short: covers {covers}%",
+      "meetsResult": "meets it: covers {covers}%",
+      "earned": "Earned minutes",
+      "onMinutes": "On-standard minutes",
+      "onStandard": "On-standard efficiency, %",
+      "global": "Global efficiency, %",
+      "scenario": "Efficiency over the scenario's available time, %",
+      "hours": "Hours available",
+      "actualResult": "{on}% on standard, {global}% global",
+      "rules": "Output comes from the slowest station, never the average; a station's output is the sum over its parallel operators of 60 ÷ each one's time. Labour content is the allowed minutes × crew, summed over the steps. The forecast applies planned efficiency to that output, never to the theoretical output. Every figure is worked from exact values and shown in full, or rounded half up to 2 decimals where its division does not end, so a chain redone by hand from rounded figures can differ in its last place."
+    }
   },
   "guide": {
     "open": "Guide",
@@ -385,15 +477,16 @@
       "skill": {
         "title": "Skill, crews and machines",
         "body": {
-          "skill": "One operator works each station at a rate, 100% unless changed, or a grade per step, from an editable list (A 100%, B 60%, C 40% of the hourly target). The chart and target-line flag use each station's time for its operator; stations are proposed on allowed minutes. An operator moves with its station. A grade on a step that leaves that station is dropped; renaming or deleting a grade clears its marks; the page says so.",
-          "crews": "A crew is 1 person when the file gives none. A station's people are its largest crew; the line's, the sum.",
-          "machines": "Run time busies the machine, not the operator. Whole machines: exact machines needed, rounded up. A non-ending division shows rounded half up to 2 decimals.",
-          "refused": "Refused, named: a rate or grade of 0% or less, or over 200%; a blank; a grade not in the list; a repeated name; a station given two operators. Nothing is saved."
+          "skill": "Each station has one operator or more in parallel, each making whole pieces, at a rate (100% unless changed) or a per-step grade from an editable list (A 100%, B 60%, C 40%). The chart and flag use each station's cycle, 60 ÷ output per hour; stations are proposed on allowed minutes. Operators move with their station; a grade on a step leaving it is dropped, and renaming or deleting a grade clears its marks, with a note.",
+          "crews": "A crew (1 person if the file gives none) does a step together without shortening it. A station's people: operators × largest crew; the line's, the sum.",
+          "machines": "Run time busies the machine, not the operator. Whole machines are the exact need rounded up; a non-ending division shows rounded half up to 2 decimals.",
+          "refused": "Refused, named: a rate or grade of 0% or less, or over 200%; a blank; an unlisted grade; a repeated name. Nothing is saved."
         },
         "formulas": {
           "step": "Step time for its operator, min = ((Allowed minutes) ÷ ((Grade on the step, or else Rate, %) ÷ (100)))",
           "station": "Station time for its operator, min = (sum of (Step time for its operator, min))",
-          "people": "Station people = larger of ((Crew of each step))",
+          "cycle": "Station cycle, min = ((60) ÷ (Station output per hour))",
+          "people": "Station people = ((Operators at the station) × (larger of ((Crew of each step))))",
           "piece": "Machine time per piece, min = ((Allowed minutes of its steps) + (Run minutes of its steps))",
           "needed": "Machines needed = (((Machine time per piece, min) × (Demand, pieces)) ÷ ((Available time, min) × (Planned efficiency, as a decimal)))",
           "whole": "Whole machines = round up of ((Machines needed))"
@@ -422,7 +515,58 @@
           "crew": {
             "given": "A station whose steps need crews of 2 and 1",
             "result": "2 people",
-            "source": "This app's SPEC, scenario S6: people come from crew size; the largest crew per station is this app's rule, decided with the owner on 2026-12-27"
+            "source": "This app's SPEC, scenario S6: people come from crew size; a station's people as its operators × its largest crew is this app's rule, decided with the owner on 2026-12-27"
+          }
+        }
+      },
+      "capacity": {
+        "title": "Capacity and balance measures",
+        "body": {
+          "output": "Output comes from the slowest station, the bottleneck, never the average. A station's output per hour is the sum, over its operators, of 60 ÷ that operator's time: parallel operators each make whole pieces; a crew does its step together. Per shift is per hour × the scenario's available hours.",
+          "measures": "Labour content is Σ allowed minutes × crew. Theoretical output counts every operator busy all the time; balance efficiency is output ÷ theoretical. The forecast is output × planned efficiency, never theoretical × efficiency. A forecast below demand is flagged, with the gap per hour and per shift.",
+          "actual": "Optionally, enter an actual result: pieces made, minutes worked by all operators together, and off-standard minutes, summed. Earned minutes are pieces × labour content per piece.",
+          "refused": "Refused, named: a blank, minutes worked of 0 or less, off-standard minutes not below minutes worked. Figures show in full, or rounded half up to 2 decimals. Nothing is saved."
+        },
+        "formulas": {
+          "station": "Station output per hour = (sum of ((60) ÷ (Station time for each operator, min)))",
+          "line": "Line output per hour = smaller of ((Output per hour of each station))",
+          "shift": "Line output per shift = ((Line output per hour) × ((Available time, min) ÷ (60)))",
+          "labour": "Labour content per piece, min = (sum of ((Allowed minutes) × (Crew)))",
+          "theoretical": "Theoretical output per hour = (((60) × (Operators)) ÷ (Labour content per piece, min))",
+          "balance": "Balance efficiency, % = (((Line output per hour) ÷ (Theoretical output per hour)) × (100))",
+          "forecast": "Forecast per hour = ((Line output per hour) × (Planned efficiency, as a decimal))",
+          "perOperator": "Pieces per operator per hour = ((Line output per hour) ÷ (Operators))",
+          "gap": "Gap per shift = ((Demand, pieces) − (Forecast per shift))",
+          "earned": "Earned minutes = ((Pieces made) × (Labour content per piece, min))",
+          "onStandard": "On-standard efficiency, % = (((Earned minutes) ÷ ((Minutes worked) − (Off-standard minutes))) × (100))",
+          "global": "Global efficiency, % = (((Earned minutes) ÷ (Minutes worked)) × (100))",
+          "scenario": "Efficiency over the scenario's available time, % = (((Earned minutes) ÷ (((Operators) × (Hours available)) × (60))) × (100))"
+        },
+        "examples": {
+          "line": {
+            "given": "Two stations of one operator each, at 0.3 and 0.33 min; shift 576 min, breaks 0 min, planned downtime 0 min, demand 1588 pieces, planned efficiency 80%",
+            "result": "bottleneck station 2; output 181.82 per hour; theoretical 190.48 per hour; balance efficiency 95.45%; forecast 145.45 per hour, 1396.36 per shift; short by 19.96 per hour, 191.64 per shift",
+            "source": "Worked from the formulas, not a published answer: output = manpower × hours × 60 × efficiency ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), p. 150, https://core.ac.uk/download/493002794.pdf; target = (hours × 60 ÷ SMV) × line efficiency, ILO Factory Improvement Toolset, “Line balancing: Sewing room operations”, 2019, p. 7, https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operations-pdfen.pdf; the bottleneck is the longest cycle, ILO Cairo Office, Lean Manufacturing Techniques For Ready Made Garments Industry, 2017, pp. 44-45, https://www.ilo.org/sites/default/files/wcmsp5/groups/public/%40africa/%40ro-abidjan/%40sro-cairo/documents/publication/wcms_621950.pdf; balance efficiency, Σ ÷ (stations × longest station), Han and Park (2025), APEM 20(2), p. 250, Table 2 notes, https://www.apem-journal.org/Archives/2025/APEM20-2_239-253.pdf; all retrieved 2026-12-10"
+          },
+          "parallel": {
+            "given": "One station of 0.823 min with 2 operators",
+            "result": "output 145.81 per hour",
+            "source": "Worked from manpower × hours × 60 × efficiency ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), p. 150, https://core.ac.uk/download/493002794.pdf, retrieved 2026-12-10, at 1 hour and 100%; parallel operators each making whole pieces is this app's rule, decided with the owner on 2026-12-27"
+          },
+          "crew": {
+            "given": "One station of 0.823 min with a crew of 2",
+            "result": "output 72.90 per hour",
+            "source": "This app's rule, decided with the owner on 2026-12-27, not a published answer: a crew does its step together, so its station makes 60 ÷ its time"
+          },
+          "actual": {
+            "given": "A line of one station of 0.821 min; 350 pieces made, 480 min worked, off-standard 5 and 5 min",
+            "result": "earned 287.35 min; on-standard efficiency 61.14%; global efficiency 59.86%",
+            "source": "Worked from the formulas, not a published answer: earned minutes = output × SMV, Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf; “Standard Minutes earned / actual Minutes attended”, and, for on-standard efficiency, the glossary's “operative performance”, “SM earned on standard / minutes spent on standard”, e-PG Pathshala (INFLIBNET), Apparel Production Management, Quadrant 4 glossary, https://vidyamitra.inflibnet.ac.in/data-server/eacharya-documents/56b0853a8ae36ca7bfe81449_INFIEP_79/29/LM/79-29-LM-V1-S1__references.pdf; both retrieved 2026-12-10"
+          },
+          "islam": {
+            "given": "One station of 5.5 min with 23 operators; shift 600 min, breaks 0 min, planned downtime 0 min, demand 1380 pieces, planned efficiency 85%; 1380 pieces made, 13800 min worked",
+            "result": "efficiency over the scenario's available time 55%; global efficiency 55%",
+            "source": "Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf, retrieved 2026-12-10: 1380 × 5.5 ÷ (23 × 10 × 60) = 55%"
           }
         }
       }

@@ -51,7 +51,7 @@ def stored(site: Path) -> int:
 
 
 def test_the_shared_examples_are_there() -> None:
-    assert len(VALID) == 3
+    assert len(VALID) == 4
     assert len(INVALID) == 21
 
 
