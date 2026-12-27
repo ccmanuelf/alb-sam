@@ -2,13 +2,13 @@
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import balance_file
+from app import balance_file, exports, front_door, samples
 from app.balance import BadRequest, MoveRefused, propose, restation
 from app.capacity import ActualRefused
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
@@ -148,6 +148,34 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         text = await file_body(request, balance_file.BalanceFileRefused)
         expected = (key, version) if key is not None and version is not None else None
         return balance_file.read(text, expected, storage.file, NotFound, _now())
+
+    @app.post("/api/samples")
+    def load_samples() -> JSONResponse:
+        # The two sample t-shirt sequences (app/samples.py), each loaded like any file unless already here.
+        loaded, present = samples.load_samples(storage)
+        return JSONResponse(status_code=201 if loaded else 200, content={"loaded": loaded, "present": present})
+
+    @app.post("/api/front-door")
+    async def answer_front_door(request: Request) -> dict[str, Any]:
+        # "Can my line make N pieces today with these people?" for a released sequence (app/front_door.py): the
+        # engineer screens' own functions, worked out and answered. Nothing is kept.
+        return front_door.answer(await balance_body(request), stored)
+
+    @app.get("/api/front-door/export/{kind}")
+    def export_front_door(kind: Literal["csv", "xlsx", "pdf"], key: str, version: int, people_present: float,
+                          shift_min: float, breaks_min: float, downtime_min: float, demand_pieces: float,
+                          efficiency_pct: float, bundle_pieces: float, packout_pieces: float | None = None,
+                          lang: Literal["en", "es"] = Query("en")) -> Response:
+        # The front door's answer for the same inputs, worked out again by the same function, laid out as a file
+        # (app/exports.py): its figures are the route's own text, the ones the page shows. Nothing is kept.
+        body = {"sequence": {"key": key, "version": version}, "people_present": people_present,
+                "scenario": {"shift_min": shift_min, "breaks_min": breaks_min, "downtime_min": downtime_min,
+                             "demand_pieces": demand_pieces, "efficiency_pct": efficiency_pct,
+                             "bundle_pieces": bundle_pieces, "packout_pieces": packout_pieces}}
+        data = front_door.answer(body, stored)
+        # The key matched a loaded file, whose reader allows only a-z, 0-9 and "-" in it.
+        return Response(content=exports.export(kind, data, lang), media_type=exports.MEDIA[kind],
+                        headers={"content-disposition": f'attachment; filename="front-door-{key}-v{version}.{kind}"'})
 
     @app.exception_handler(balance_file.BalanceFileRefused)
     def balance_file_refused(_request: Any, exc: balance_file.BalanceFileRefused) -> JSONResponse:

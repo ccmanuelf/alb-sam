@@ -45,7 +45,7 @@ async function noSidewaysScroll(page: Page) {
 }
 
 test('a step per bundle is spread over the bundle size, 12 unless changed, and a smaller lot costs more per piece', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await open(page, 'product-2-v1-shared-predecessor.json', readFileSync(`${examples}valid/product-2-v1-shared-predecessor.json`))
   const form = page.getByTestId('takt-form')
   await expect(form.getByLabel('Bundle size, pieces', { exact: true })).toHaveValue('12')
@@ -86,7 +86,7 @@ test('a step per bundle is spread over the bundle size, 12 unless changed, and a
 })
 
 test('pitch shows with the takt only once a pack-out quantity is entered: takt 1 min × 20 pieces = 20 min', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await open(page, 'product-1-v3.json', readFileSync(`${examples}valid/product-1-v3.json`))
   await enter(page, [...target080.slice(0, 4), ['Planned efficiency, % (line losses beyond PFD)', '85']])
   await expect(page.getByTestId('takt').getByTestId('answer-value')).toHaveText('1.00')
@@ -107,7 +107,7 @@ test('pitch shows with the takt only once a pack-out quantity is entered: takt 1
 
 test('at 390 px a per-bundle step, its math open and the pitch line shown do not scroll sideways', async ({ page }) => {
   // Built at desktop width, then narrowed to a phone's 390 px.
-  await page.goto('/')
+  await page.goto('/#sequences')
   await open(page, 'product-2-v1-shared-predecessor.json', readFileSync(`${examples}valid/product-2-v1-shared-predecessor.json`))
   await enter(page, [...target080, ['Pack-out quantity, pieces', '20']])
   const balance = page.getByTestId('balance')
@@ -134,7 +134,7 @@ test.describe('at phone width', () => {
   test.use({ viewport: { width: 390, height: 900 } })
 
   test('two models on one scenario: each is balanced on its own, and the overloaded one is listed, not averaged away', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/#sequences')
     // Model A: 0.9 and 0.5 min; model B: 0.6 and 0.6 min. At the 0.80 line A's station 1 is past it; B's are not.
     // Averaged over the four stations, 0.65 min would sit within the line.
     await open(page, 'mix-b.json', line('mix-b-e2e', 'Mix B', [0.6, 0.6]))

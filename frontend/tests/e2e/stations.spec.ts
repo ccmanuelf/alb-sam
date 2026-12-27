@@ -73,7 +73,7 @@ async function noSidewaysScroll(page: Page) {
 }
 
 test('stations are proposed by ranked positional weight, with a stacked chart and the list of stations', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   const balance = page.getByTestId('balance')
   await expect(balance.getByTestId('balance-waiting')).toHaveText('Stations are balanced against a takt scenario: set one above first.')
@@ -114,7 +114,7 @@ test('stations are proposed by ranked positional weight, with a stacked chart an
 })
 
 test('a move that breaks a predecessor is refused naming both steps, and one past the target line is made and flagged', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, target080)
   const balance = page.getByTestId('balance')
@@ -144,7 +144,7 @@ test('a move that breaks a predecessor is refused naming both steps, and one pas
 })
 
 test('a step is moved on the chart itself: a click selects its segment, a click on another bar moves it there', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, target080)
   const balance = page.getByTestId('balance')
@@ -202,7 +202,7 @@ test('a step is moved on the chart itself: a click selects its segment, a click 
 })
 
 test('a step longer than the target cycle gets a station of its own, flagged', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page, 'product-1-v3.json')
   // Target 0.50 min: shift 50, demand 100, efficiency 100%. S20 takes 0.6 min; S30, 0.115 per piece, follows it and
   // can't join it within the target, so it opens station 3.
@@ -217,7 +217,7 @@ test('a step longer than the target cycle gets a station of its own, flagged', a
 })
 
 test('a changed scenario keeps the stations and flags them against the new target line', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, target080)
   const balance = page.getByTestId('balance')
@@ -244,7 +244,7 @@ test.describe('at phone width', () => {
 
   test('stations read in Spanish, a refusal and a flag too, and the page does not scroll sideways', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#sequences')
     await openExample(page)
     await enter(page, [['Turno, min', '60'], ['Descansos, min', '0'], ['Paro planeado, min', '0'], ['Demanda, piezas', '60'], ['Eficiencia planeada, % (pérdidas de línea más allá de PFD)', '80']])
     const balance = page.getByTestId('balance')

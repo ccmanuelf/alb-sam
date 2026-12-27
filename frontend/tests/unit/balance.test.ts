@@ -3,7 +3,7 @@ import type { App } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
-import { chartAction, flagText, refusalText, segmentOf, stackedChart } from '@/lib/balance'
+import { chartAction, flagText, fractionValue, refusalText, segmentOf, stackedChart } from '@/lib/balance'
 import { layerAt } from '@/lib/stack'
 import StationBalance from '@/screens/StationBalance.vue'
 
@@ -45,6 +45,7 @@ const balance: Balance = {
     target_cycle_min: 0.8,
     pitch_min: null,
     decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2, pitch_min: 2 },
+    exact: { available_min: '60', takt_min: '1', efficiency: '4/5', target_cycle_min: '4/5' },
   },
   settings: { personal_fatigue_percent: 15, machine_delay_percent: 5 },
   steps: [
@@ -104,6 +105,16 @@ describe('the stations chart', () => {
     expect(chart.series.map(series => series.names)).toEqual([['S10', 'S20'], ['S25', null]])
     expect(chart.badIndexes).toEqual([0])
     expect(chart.lines.map(line => [line.label, line.value, line.style])).toEqual([['Takt 1.00 min', 1, 'dashed'], ['Target cycle 0.80 min', 0.8, 'solid']])
+  })
+})
+
+describe('the target line on the stations chart', () => {
+  it('is drawn at the exact target the backend flags stations against, labelled with the shown one', () => {
+    // 480 min at 85%, 500 a shift (backend/tests/test_takt.py): target 0.816 min exact, shown 0.82.
+    const at500 = { ...balance, takt: { ...balance.takt, takt_min: 0.96, target_cycle_min: 0.82, exact: { available_min: '480', takt_min: '24/25', efficiency: '17/20', target_cycle_min: '102/125' } } }
+    const target = stackedChart(at500, t('en'), 'en').lines[1]!
+    expect([target.label, target.value]).toEqual(['Target cycle 0.82 min', 0.816])
+    expect(fractionValue('480')).toBe(480)
   })
 })
 

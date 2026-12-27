@@ -51,7 +51,7 @@ from app.allowances import text as exact_text
 from app.capacity import ActualMalformed, capacity, read_actual
 from app.sequence_file import read_sequence
 from app.staffing import Malformed, Skill, figure, labour_content, read_skill, renumber, staff
-from app.takt import takt
+from app.takt import exact_value, takt
 
 
 class BadRequest(ValueError):
@@ -173,13 +173,32 @@ def _propose(line: _Line, target: Fraction) -> list[list[int]]:
     return stations
 
 
+def _labour(line: _Line) -> Fraction:
+    """The line's labour content per piece (staffing.labour_content), its steps per bundle at their share per piece."""
+    ops = line.operations
+    return labour_content([line.allowed[i] for i in line.steps], [ops[i].get("crew_size", 1) for i in line.steps])
+
+
+def labour(data: dict[str, Any], bundle: int) -> Fraction:
+    """The labour content per piece of a sequence read by the reader, at a bundle size: the figure a balance's capacity
+    uses, for the front door's line target (app/front_door.py)."""
+    return _labour(_Line(data, bundle))
+
+
+def station_minutes(data: dict[str, Any], bundle: int, stations: list[list[str]]) -> list[Fraction]:
+    """Each station's allowed minutes per piece, exact, its steps named by id: with one operator at 100%, the station's
+    cycle (staffing.py). For the front door's parallel operators (app/front_door.py)."""
+    line = _Line(data, bundle)
+    return [sum((line.allowed[line.index[op_id]] for op_id in members), Fraction(0)) for members in stations]
+
+
 def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], stations: list[list[int]],
             moved: dict[str, Any] | None, skill: Skill, actual: dict[str, Any] | None) -> dict[str, Any]:
-    target = Fraction(exact(scenario["target_cycle_min"]))
+    target = exact_value(scenario, "target_cycle_min")
     ops = line.operations
     stations = [sorted(members, key=line.rank.__getitem__) for members in stations]
     staffed = staff(skill, stations, ops, line.allowed, line.run, target, scenario, line.steps)
-    labour = labour_content([line.allowed[i] for i in line.steps], [ops[i].get("crew_size", 1) for i in line.steps])
+    labour = _labour(line)
     shown, flags, timed = [], [], []
     for number, (members, crew) in enumerate(zip(stations, staffed["stations"], strict=True), start=1):
         timed.append({"number": number, "operators": [t["name"] for t in crew["operators"]], "people": crew["people"],
@@ -272,7 +291,7 @@ def propose(body: Any, file_text: Any) -> dict[str, Any]:
     line = _Line(data, scenario["inputs"]["bundle_pieces"])
     skill = _skill(body, line)
     actual = _actual(body)
-    stations = _propose(line, Fraction(exact(scenario["target_cycle_min"])))
+    stations = _propose(line, exact_value(scenario, "target_cycle_min"))
     renumber(skill, None, len(stations))
     return _answer(data, line, scenario, stations, None, skill, actual)
 

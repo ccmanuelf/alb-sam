@@ -418,6 +418,28 @@
     "source": "Fuente",
     "formulas": "Fórmulas",
     "sections": {
+      "frontDoor": {
+        "title": "Inicio: ¿mi línea lo puede hacer hoy?",
+        "body": {
+          "what": "Para una secuencia liberada: ¿la línea hace hoy la demanda con las personas presentes? Elija la secuencia, escriba la demanda y las personas. El turno parte de 480 min, sin descansos ni paro planeado, 85% de eficiencia planeada; Cambiar el turno lo abre.",
+          "how": "Usa la pantalla de estaciones: estaciones por peso posicional ordenado frente a la línea objetivo, un operario por estación; la que pasa la línea recibe operarios en paralelo, su ciclo ÷ el objetivo, redondeado hacia arriba. Sus personas son las necesarias. Es sí si están presentes y el pronóstico de la estación más lenta cubre la demanda; si no, es no, con las personas y piezas que faltan. Con menos presentes que las necesarias, las piezas que faltan son las de su meta de línea; si no, las del pronóstico.",
+          "target": "La meta de línea cuenta a todos los presentes ocupados todo el tiempo: una meta, no la producción. Sin secuencia liberada, dos camisetas de muestra se cargan con un toque. Exporta CSV, XLSX, PDF o archivo de balanceo. Nada se guarda."
+        },
+        "formulas": {
+          "full": "Meta de línea al 100%, piezas por turno = ((((60) × (Personas presentes)) ÷ (Contenido de trabajo por pieza, min)) × ((Tiempo disponible, min) ÷ (60)))",
+          "target": "Meta de línea, piezas por turno = ((Meta de línea al 100%) × (Eficiencia planeada, como decimal))",
+          "gap": "Piezas que faltan (el titular), con menos presentes que las necesarias = ((Demanda, piezas) − (Meta de línea, piezas por turno))",
+          "gapBalance": "Piezas que faltan (el titular), con suficientes presentes = ((Demanda, piezas) − (Pronóstico por turno))",
+          "parallel": "Operarios en paralelo en una estación más allá de la línea = redondeo hacia arriba de ((Ciclo de la estación, un operario, min) ÷ (Ciclo objetivo, min))"
+        },
+        "examples": {
+          "tshirt": {
+            "given": "Basic t-shirt (sample), 6,840 SAM por pieza; personas presentes 12; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 800 piezas, eficiencia planeada 85%",
+            "result": "meta de línea 715,79 piezas por turno (842,10 al 100%), 84,21 menos que la demanda (la brecha del titular: 12 presentes, menos que las necesarias); balanceo propuesto con 18 personas necesarias, pronóstico 801,57, faltan 0; respuesta no, faltan 6 personas",
+            "source": "Respuesta conocida del SPEC: SAM de Rahman, Baten, Hoque y Mahmud (2023), International Journal of Industrial Management 17(3); meta = operarios × horas de trabajo × 60 × eficiencia ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), pp. 149-150"
+          }
+        }
+      },
       "load": {
         "title": "Cargar un archivo de secuencia",
         "body": {
@@ -438,8 +460,8 @@
         "title": "Takt y la línea del ciclo objetivo",
         "body": {
           "inputs": "Los descansos son los regulares. La eficiencia planeada son las pérdidas de línea más allá de PFD, 85% por omisión.",
-          "rounding": "Cada resultado se usa redondeado como se muestra, los minutos a 2 decimales.",
-          "pfd": "El takt no lleva eficiencia. Las tolerancias PFD (personales, por fatiga y por demoras de máquina) ya vienen dentro del SAM de cada paso, y la eficiencia planeada cuenta solo las pérdidas más allá de ellas, nunca como ÷ 0,85: ninguna pérdida se cuenta dos veces. Las estaciones se balancean frente a la línea objetivo; la franja sombreada hasta el takt son pérdidas planeadas, no tiempo de sobra.",
+          "rounding": "Cada resultado se muestra redondeado, la mitad hacia arriba, desde su valor exacto, los minutos a 2 decimales, así que la vista de cálculo rehecha a mano puede diferir en el último decimal; las estaciones usan el objetivo exacto.",
+          "pfd": "El takt no lleva eficiencia. Las tolerancias PFD (personales, por fatiga y por demoras de máquina) ya vienen dentro del SAM de cada paso, y la eficiencia planeada cuenta solo las pérdidas más allá de ellas, nunca como ÷ 0,85: ninguna pérdida se cuenta dos veces. La franja sombreada hasta el takt son pérdidas planeadas, no tiempo de sobra.",
           "refused": "Los datos se revisan antes de cualquier división. Se rechaza, nombrando el dato: un campo vacío (nunca se toma como 0) o un valor que no es número; descansos o paro planeado menores que 0; turno o demanda de 0 o menos; eficiencia de 0 o menos, o mayor que 100; ningún tiempo disponible; un dato o un takt demasiado grande para conservar dos decimales; un takt o un ciclo objetivo demasiado pequeño para mostrarse con dos decimales. Los escenarios no se guardan."
         },
         "formulas": {
@@ -712,6 +734,65 @@
       "schema": "{field}: no está como lo fija el formato del archivo de balanceo.",
       "sequence_not_loaded": "Balancea {key} versión {version}, que no está cargada: cargue primero esa versión de la secuencia.",
       "other_sequence": "Balancea {key} versión {version}, no {openKey} versión {openVersion}, la de este balanceo."
+    }
+  },
+  "frontDoor": {
+    "heading": "¿Mi línea lo puede hacer hoy?",
+    "lead": "Elija una secuencia liberada, escriba la demanda de hoy y las personas presentes, y obtenga un sí o un no con la diferencia. El turno empieza en 480 min, sin descansos ni paro planeado, con 85% de eficiencia planeada.",
+    "toEngineer": "Secuencias y balanceo",
+    "back": "Inicio",
+    "none": "Todavía no hay una secuencia liberada cargada. Cargue una en la pantalla Secuencias y balanceo, o cargue las dos camisetas de muestra.",
+    "loadSamples": "Cargar las camisetas de muestra",
+    "samplesHelp": "Dos secuencias de camiseta liberadas, de estudios publicados, hechas con el Sequence builder.",
+    "sequence": "Secuencia liberada",
+    "pick": "Elija una secuencia",
+    "option": "{name} · versión {n}",
+    "demand": "Demanda de hoy, piezas",
+    "people": "Personas presentes",
+    "shiftSummary": "Turno {shift} min, descansos {breaks} min, paro planeado {downtime} min, eficiencia planeada {efficiency}%.",
+    "changeShift": "Cambiar el turno",
+    "ask": "Responder",
+    "refused": "No se pudo responder la pregunta:",
+    "problem": {
+      "blank": "Personas presentes: escriba un número entero. Un campo vacío no se toma como 0.",
+      "not_a_number": "Personas presentes: no es un número.",
+      "not_positive": "Personas presentes: debe ser 1 o más.",
+      "not_whole": "Personas presentes: debe ser un número entero de personas.",
+      "too_large": "Personas presentes: debe ser como mucho {limit}."
+    },
+    "answerLabel": "¿La línea puede hacer {n} piezas hoy con {p} personas?",
+    "verdict": {
+      "yes": "Sí",
+      "no": "No"
+    },
+    "noRule": "No aplica ninguna regla",
+    "noRuleHelp": "Los pasos de la secuencia no tienen minutos, así que no hay producción ni meta de línea que comparar.",
+    "empty": "Elija una secuencia, escriba la demanda y las personas presentes.",
+    "second": {
+      "yes": "{needed} personas necesarias, y el balanceo propuesto cubre la demanda.",
+      "presentShort": "Las {present} personas presentes pueden hacer {pieces} piezas por turno según la meta de línea, {gap} menos que {demand}. Personas que faltan: {short}.",
+      "presentCovers": "Las {present} personas presentes pueden hacer {pieces} piezas por turno según la meta de línea, suficiente para {demand}. Personas que faltan: {short}.",
+      "balanceShort": "Las {needed} personas del balanceo propuesto hacen {pieces} piezas por turno según su pronóstico, {gap} menos que {demand}. Personas que faltan: {short}.",
+      "balanceCovers": "Las {needed} personas del balanceo propuesto hacen {pieces} piezas por turno según su pronóstico, suficiente para {demand}. Personas que faltan: {short}."
+    },
+    "line": {
+      "peopleShort": "Personas: el balanceo propuesto necesita {needed}; hay {present} presentes, faltan {short}.",
+      "peopleEnough": "Personas: el balanceo propuesto necesita {needed}; hay {present} presentes, suficientes.",
+      "forecastShort": "Piezas: el pronóstico del balanceo propuesto es {forecast} por turno, {gap} menos que {demand}; su estación más lenta, la estación {n}, toma {cycle} min por pieza.",
+      "forecastCovers": "Piezas: el pronóstico del balanceo propuesto es {forecast} por turno, suficiente para {demand}; su estación más lenta, la estación {n}, toma {cycle} min por pieza.",
+      "targetShort": "Meta de línea de las {people} personas presentes: {target} por turno ({full} al 100%), {gap} menos que {demand}.",
+      "targetCovers": "Meta de línea de las {people} personas presentes: {target} por turno ({full} al 100%), suficiente para {demand}."
+    },
+    "method": "El balanceo propuesto tiene un operario en cada estación, propuesto por peso posicional ordenado frente a la línea objetivo, como en la pantalla de estaciones; una estación más allá de la línea recibe operarios en paralelo, los suficientes para quedar bajo ella. La meta de línea cuenta a cada persona ocupada todo el tiempo, así que es una meta, no la producción. Un movimiento a mano en la pantalla Secuencias y balanceo puede mejorarlo.",
+    "chartKey": "Cada barra es una estación del balanceo propuesto, con sus pasos apilados; una barra roja está más allá de la línea objetivo. Línea discontinua: takt; línea continua: ciclo objetivo.",
+    "exportHeading": "Exportar esta respuesta",
+    "exportGroup": "Exportaciones de esta respuesta",
+    "exportNamed": "Exportar esta respuesta como {kind}",
+    "kind": {
+      "csv": "CSV",
+      "xlsx": "XLSX",
+      "pdf": "PDF",
+      "json": "Archivo de balanceo (JSON)"
     }
   }
 }

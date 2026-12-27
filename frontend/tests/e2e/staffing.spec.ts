@@ -39,7 +39,7 @@ async function stationPixels(page: Page, name: string) {
 }
 
 test('operators staff the stations; a rate and a grade change the time for the operator, and a bad rate is refused', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await open(page, 'product-2-v1-shared-predecessor.json', readFileSync(`${examples}valid/product-2-v1-shared-predecessor.json`))
   await enter(page, [['Shift, min', '60'], ['Breaks, min', '0'], ['Planned downtime, min', '0'], ['Demand, pieces', '60'], ['Planned efficiency, % (line losses beyond PFD)', '80']])
   const balance = page.getByTestId('balance')
@@ -102,7 +102,7 @@ test.describe('at phone width', () => {
     data.operations = [{ op_id: 'M1', step: 10, phase: 'assembly', operation: 'Machine step', kind: 'machine_held', machine_tool: 'Lockstitch', predecessors: [], crew_size: 2, method: 'typed', basic_time_min: 6, machine_run_min: 1.25, time_basis: 'per_piece', source: 'entered' }]
     delete data.flags
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#sequences')
     await open(page, 'k-06.json', Buffer.from(JSON.stringify(data)))
     await enter(page, [['Turno, min', '480'], ['Descansos, min', '0'], ['Paro planeado, min', '0'], ['Demanda, piezas', '400'], ['Eficiencia planeada, % (pérdidas de línea más allá de PFD)', '65']])
     const balance = page.getByTestId('balance')

@@ -38,8 +38,9 @@ https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operati
 Against the scenario's demand: demand per hour = ((demand) × (60)) ÷ (available time); the line falls short when the
 forecast per shift is below the demand, and the gap is demand less forecast, per hour and per shift; covers, % =
 ((forecast per shift) ÷ (demand)) × (100). For one operator per station this is the target-line test said in pieces
-(a station within takt × efficiency makes the demand at that efficiency), but for the target cycle's rounding to 2
-decimals.
+(a station within takt × efficiency makes the demand at that efficiency), exactly: the available time and planned
+efficiency here are takt.py's exact values (exact_value), and the stations are flagged against its exact target, so
+the two tests agree; the rounded figures are for display only.
 
 An actual result (optional): pieces made, minutes worked (every operator's attended minutes, all together) and
 off-standard minutes as a list that is summed.
@@ -58,6 +59,18 @@ Production Management, Quadrant 4 glossary,
 https://vidyamitra.inflibnet.ac.in/data-server/eacharya-documents/56b0853a8ae36ca7bfe81449_INFIEP_79/29/LM/79-29-LM-V1-S1__references.pdf
 (retrieved 2026-12-10); here every minute worked that is not off standard counts as on standard.
 
+The line target for a number of people (the front door, SPEC S1, and its known answer): Islam et al.'s target,
+manpower × hours × 60 × efficiency ÷ SMV (p. 150, above), with the labour content per piece as the SMV:
+
+    line target per hour at 100%  = ((60) × (people)) ÷ (labour content per piece)   (theoretical, above)
+    line target per shift at 100% = (line target per hour at 100%) × ((available time, min) ÷ (60))
+    line target per shift         = (line target per shift at 100%) × (planned efficiency, as a decimal)
+
+12 people over 480 min at 85% on the basic t-shirt sample's 6.840 SAM: 12 × 8 × 60 × 0.85 ÷ 6.840 = 715.8 pieces,
+842.1 at 100% (SPEC, known answers). It counts every person busy all the time, so it is a target, not the output:
+the output and the forecast still come from the slowest station. The line falls short of its target when the target
+per shift is below the demand, by demand less target.
+
 Every figure is worked as fractions and shown by staffing.figure: in full when its decimal ends, otherwise rounded
 half up to 2 places. A percentage is shown as the page shows planned efficiency, at most 2 decimals, rounded half up
 (pct). Only the text is rounded. Nothing here is kept.
@@ -69,7 +82,7 @@ from typing import Any
 
 from app.allowances import exact
 from app.staffing import figure, station_output
-from app.takt import LARGEST
+from app.takt import LARGEST, exact_value
 
 # How many off-standard items a request may hold: a guard on the request's size, not a rule of work measurement.
 MOST_ITEMS = 200
@@ -148,13 +161,42 @@ def read_actual(raw: Any) -> dict[str, Any] | None:
     return {"pieces": values["pieces_made"], "worked": values["minutes_worked"], "off": off, "off_total": total}
 
 
+def theoretical(people: int, labour: Fraction) -> Fraction:
+    """Output per hour with every person busy all the time: ((60) × (people)) ÷ (labour content per piece). The one
+    place it is worked out: the balance measures and the line target both use it. `labour` is above 0."""
+    return Fraction(60) * people / labour
+
+
+def line_target(people: int, labour: Fraction, scenario: dict[str, Any]) -> dict[str, Any] | None:
+    """The line target of `people` for the scenario, per shift, at 100% and at planned efficiency, against the demand;
+    None when the labour content is 0, so no target rule applies."""
+    if labour <= 0:
+        return None
+    available = exact_value(scenario, "available_min")
+    efficiency = exact_value(scenario, "efficiency")
+    demand = Fraction(exact(scenario["inputs"]["demand_pieces"]))
+    per_hour = theoretical(people, labour)
+    at_100 = per_hour * available / 60
+    target = at_100 * efficiency
+    short = target < demand
+    return {
+        "people": people,
+        "per_hour_100": figure(per_hour),
+        "per_shift_100": figure(at_100),
+        "per_shift": figure(target),
+        "demand_per_shift": figure(demand),
+        "short": short,
+        "gap_per_shift": figure(demand - target) if short else "0",
+    }
+
+
 def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[str, Any],
              actual: dict[str, Any] | None) -> dict[str, Any]:
     """Output from the slowest station, the balance measures and, when given, the actual result's efficiencies.
     `stations` holds each station's number, operators' names, people and exact time for each operator; `labour` is
     the labour content per piece."""
-    available = Fraction(exact(scenario["available_min"]))
-    efficiency = Fraction(exact(scenario["efficiency"]))
+    available = exact_value(scenario, "available_min")
+    efficiency = exact_value(scenario, "efficiency")
     demand = Fraction(exact(scenario["inputs"]["demand_pieces"]))
     hours = available / 60
     operators = sum(station["people"] for station in stations)
@@ -184,7 +226,7 @@ def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[st
                 "actual": _actual(actual, labour, operators, available)}
 
     slowest, cycle, bottleneck = min(outputs, key=lambda item: item[0])
-    theoretical = Fraction(60) * operators / labour
+    theoretical_hour = theoretical(operators, labour)
     forecast = slowest * efficiency
     demand_hour = demand * 60 / available
     short = forecast * hours < demand
@@ -195,8 +237,8 @@ def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[st
         "bottleneck_people": bottleneck["people"],
         "per_hour": figure(slowest),
         "per_shift": figure(slowest * hours),
-        "theoretical_per_hour": figure(theoretical),
-        "balance_efficiency_pct": pct(slowest / theoretical * 100),
+        "theoretical_per_hour": figure(theoretical_hour),
+        "balance_efficiency_pct": pct(slowest / theoretical_hour * 100),
         "forecast_per_hour": figure(forecast),
         "forecast_per_shift": figure(forecast * hours),
         "per_operator_per_hour": figure(slowest / operators),

@@ -17,7 +17,7 @@ async function loadedCount(page: Page) {
 }
 
 test('a valid file loads, shows its steps read only, and stays in the list after a reload', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await pick(page, 'valid/product-1-v3.json', 'product-1-v3.json')
   await expect(page.getByTestId('loaded-note')).toHaveText('product-1-v3.json is loaded.')
   const shown = page.getByTestId('shown-sequence')
@@ -35,7 +35,7 @@ test('a valid file loads, shows its steps read only, and stays in the list after
 })
 
 test('a bad file is refused with the step it names, and nothing is loaded from it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   const before = await loadedCount(page)
   await pick(page, 'invalid/blank-basic-time.json', 'blank-basic-time.json')
   const refusal = page.getByTestId('refusal')
@@ -46,7 +46,7 @@ test('a bad file is refused with the step it names, and nothing is loaded from i
 })
 
 test('a file that is not UTF-8 reaches the reader as it is, and is refused in words', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   const before = await loadedCount(page)
   const latin1 = Buffer.from(readFileSync(`${examples}valid/product-1-v3.json`, 'utf-8').replace('Product 1', 'Pantalón 1'), 'latin1')
   await pick(page, '', 'pantalon.json', latin1)
@@ -55,7 +55,7 @@ test('a file that is not UTF-8 reaches the reader as it is, and is refused in wo
 })
 
 test('a file with several problems gets one line for each', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await pick(page, 'invalid/predecessor-loop.json', 'predecessor-loop.json')
   const items = page.getByTestId('refusal').getByRole('listitem')
   await expect(items.first()).toBeVisible()
@@ -73,7 +73,7 @@ test.describe('at phone width', () => {
 
   test('the screen does not scroll sideways in Spanish, with a sequence open, then with a refusal shown', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#sequences')
     await pick(page, 'valid/product-2-v1-shared-predecessor.json', 'product-2-v1-shared-predecessor.json')
     await expect(page.getByTestId('shown-sequence')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)

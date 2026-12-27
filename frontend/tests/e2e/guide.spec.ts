@@ -34,7 +34,7 @@ async function noSidewaysScroll(page: Page) {
 }
 
 test('the Guide button opens the user guide, with every section in English, then in Spanish', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   const button = page.getByRole('button', { name: 'Guide', exact: true })
   await expect(button).toHaveAttribute('aria-pressed', 'false')
   await button.click()
@@ -47,11 +47,12 @@ test('the Guide button opens the user guide, with every section in English, then
   await expectEverySection(page, 'es')
   // The Spanish guide says the reader's refusal lines appear in English, and quotes one as the reader words it.
   await expect(page.getByTestId('user-guide')).toContainText('en inglés aun con la interfaz en español')
-  await expect(page.getByTestId('user-guide').getByTestId('example-result').first()).toHaveText('S20: predecessor S99 is not in this file')
+  const load = page.getByTestId('user-guide').getByRole('region', { name: guide('es').sections.load.title, exact: true })
+  await expect(load.getByTestId('example-result').first()).toHaveText('S20: predecessor S99 is not in this file')
 })
 
 test('the way back closes the guide and keeps the sequence that was open', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await page.getByTestId('file-input').setInputFiles({ name: 'product-1-v3.json', mimeType: 'application/json', buffer: readFileSync(`${examples}valid/product-1-v3.json`) })
   await expect(page.getByTestId('shown-sequence')).toBeVisible()
 
@@ -77,7 +78,7 @@ test.describe('at phone width', () => {
   for (const language of ['en', 'es'] as const) {
     test(`the guide, in ${language === 'en' ? 'English' : 'Spanish'}, shows every section with no sideways scroll`, async ({ page }) => {
       await page.addInitScript(lang => localStorage.setItem('language', lang), language)
-      await page.goto('/')
+      await page.goto('/#sequences')
       await noSidewaysScroll(page)
       const button = page.getByRole('button', { name: guide(language).open, exact: true })
       const box = (await button.boundingBox())!

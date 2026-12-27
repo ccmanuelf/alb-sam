@@ -48,7 +48,7 @@ export type TaktInput = keyof TaktInputs
 
 /** What the backend refused in a scenario: the input (or the result) at fault and why, worded by the page. */
 export interface TaktProblem {
-  input: TaktInput | 'available_min' | 'takt_min' | 'target_cycle_min' | 'pitch_min' | 'scenario'
+  input: TaktInput | 'available_min' | 'takt_min' | 'target_cycle_min' | 'pitch_min' | 'scenario' | 'people_present'
   reason: 'blank' | 'not_a_number' | 'negative' | 'not_positive' | 'not_whole' | 'over_100' | 'too_small' | 'too_large' | 'not_an_object'
   value?: number
   /** For too_large: the bound the value reached, which the page names. */
@@ -65,6 +65,8 @@ export interface TaktResult {
   /** Takt × pack-out quantity; null while no pack-out quantity is entered. */
   pitch_min: number | null
   decimals: { available_min: number, takt_min: number, efficiency: number, target_cycle_min: number, pitch_min: number }
+  /** The same results never rounded, as exact fractions ("102/125"): what the backend sizes and flags stations with. */
+  exact: { available_min: string, takt_min: string, efficiency: string, target_cycle_min: string }
 }
 
 /** A sequence and version to balance, as the list and the open sequence name it. */
@@ -339,6 +341,44 @@ export interface BalanceRestore {
   differences: string[]
 }
 
+/** The two sample t-shirt sequences the samples route loads (backend/app/samples.py). */
+export const SAMPLE_KEYS = ['sample-basic-t-shirt', 'sample-placket-t-shirt'] as const
+
+/** The line target of a number of people (backend/app/capacity.py, line_target): every person busy all the time. */
+export interface LineTarget {
+  people: number
+  per_hour_100: string
+  per_shift_100: string
+  per_shift: string
+  demand_per_shift: string
+  /** The target per shift is below the demand. */
+  short: boolean
+  gap_per_shift: string
+}
+
+/** The front door's answer (backend/app/front_door.py): every figure from the engineer screens' own functions. */
+export interface FrontDoorAnswer {
+  sequence: SequenceRef & { product_name: string }
+  people_present: number
+  /** Null when no rule applies: the sequence's steps have no minutes, so there is no output and no target. */
+  answer: 'yes' | 'no' | null
+  people_needed: number
+  people_short: number
+  /** The headline's pieces a shift and gap, for the people the line has (backend/app/front_door.py, _headline): the
+   * line target of the people present when they are fewer than needed ("present"), else the proposed balance's
+   * forecast ("balance"). Null when no rule applies. */
+  headline: { basis: 'present' | 'balance', pieces_per_shift: string, short: boolean, gap_per_shift: string } | null
+  target: LineTarget | null
+  forecast: { bottleneck: number, bottleneck_cycle_min: string, per_shift: string, forecast_per_shift: string, short: boolean, gap_per_shift: string } | null
+  /** The balance the answer rests on: the proposed stations, one operator at 100% at each, with parallel operators at
+   * each station past the target line (backend/app/front_door.py); its stacked chart. */
+  balance: Balance
+}
+
+/** The front door's three file exports (backend/app/exports.py); the fourth, JSON, is the balance file. */
+export const EXPORT_KINDS = ['csv', 'xlsx', 'pdf'] as const
+export type ExportKind = (typeof EXPORT_KINDS)[number]
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = [], readonly fileRefused: FileProblem[] = []) {
     super(messages.join('; '))
@@ -403,6 +443,34 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sequence, scenario, stations, skill }),
     }),
+  // The two sample t-shirt sequences, each loaded unless already here: the keys loaded now and those already present.
+  loadSamples: () => call<{ loaded: string[], present: string[] }>('/api/samples', { method: 'POST' }),
+  // The front door's answer for a released sequence, worked out and answered, never kept. A refused scenario or count
+  // of people comes back as ApiError, its problems in `refused`.
+  frontDoor: (sequence: SequenceRef, scenario: TaktInputs, peoplePresent: number | null) => call<FrontDoorAnswer>('/api/front-door', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sequence, scenario, people_present: peoplePresent }),
+  }),
+  // The address of a front-door answer's export: the same inputs, answered again by the backend and laid out as a file,
+  // with headings in the language on screen. Only an answer the backend gave is exported, so every input is a number.
+  frontDoorExportUrl: (kind: ExportKind, answer: FrontDoorAnswer, lang: string) => {
+    const inputs = answer.balance.takt.inputs
+    const query = new URLSearchParams({
+      key: answer.sequence.key,
+      version: String(answer.sequence.version),
+      people_present: String(answer.people_present),
+      shift_min: String(inputs.shift_min),
+      breaks_min: String(inputs.breaks_min),
+      downtime_min: String(inputs.downtime_min),
+      demand_pieces: String(inputs.demand_pieces),
+      efficiency_pct: String(inputs.efficiency_pct),
+      bundle_pieces: String(inputs.bundle_pieces),
+      ...(inputs.packout_pieces === null ? {} : { packout_pieces: String(inputs.packout_pieces) }),
+      lang,
+    })
+    return `/api/front-door/export/${kind}?${query}`
+  },
   // A balance file read back for the open sequence's balance: refused by name, in `fileRefused`, when it is not one,
   // or balances another or an unloaded sequence version.
   readBalanceFile: (file: Blob, open: SequenceRef) =>
