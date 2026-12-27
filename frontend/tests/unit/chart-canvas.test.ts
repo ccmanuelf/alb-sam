@@ -6,7 +6,13 @@ import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 // Vue's reactivity are real. What ECharts really draws is checked in the browser tests.
 interface Drawn {
   xAxis: { data: string[] }
-  series: { data: ({ value: number } | number)[] }[]
+  yAxis: { min?: number, max?: number }
+  legend: { data: string[] }
+  series: {
+    data: ({ value: number } | number)[]
+    markLine?: { data: { yAxis: number, label: { formatter: string, position: string }, lineStyle: { type: string } }[] }
+    markArea?: { label: { formatter: string }, data: [{ yAxis: number }, { yAxis: number }][] }
+  }[]
 }
 
 type Handler = (event: { offsetX: number, offsetY: number }) => void
@@ -50,7 +56,7 @@ vi.mock('echarts/core', () => ({
   },
 }))
 vi.mock('echarts/charts', () => ({ BarChart: {} }))
-vi.mock('echarts/components', () => ({ GridComponent: {}, LegendComponent: {}, TooltipComponent: {} }))
+vi.mock('echarts/components', () => ({ GridComponent: {}, LegendComponent: {}, MarkAreaComponent: {}, MarkLineComponent: {}, TooltipComponent: {} }))
 vi.mock('echarts/renderers', () => ({ CanvasRenderer: {} }))
 
 const resizeObservers = vi.hoisted(() => [] as { disconnect: ReturnType<typeof vi.fn> }[])
@@ -119,5 +125,65 @@ describe('ChartCanvas', () => {
     expect(chart.dispose).toHaveBeenCalled()
     expect(resize.disconnect).toHaveBeenCalled()
     expect(disconnect).toHaveBeenCalled()
+  })
+
+  it('draws no lines or band, and leaves the axis to ECharts, when none is given', () => {
+    const { chart } = mountWithSeries()
+    expect(chart.option.series).toHaveLength(1)
+    expect(chart.option.yAxis.max).toBeUndefined()
+  })
+})
+
+describe('ChartCanvas with lines and a band', () => {
+  function mountWithMarks(series: { label: string, data: number[], role: 'main' | 'comparison' }[] = []) {
+    const band = ref({ from: 4.4, to: 5.18, label: 'Planned losses, not spare time' })
+    const app = createApp({
+      render: () => h(ChartCanvas, {
+        labels: [],
+        series,
+        ariaLabel: 'chart',
+        lines: [
+          { label: 'Takt 5.18 min', value: 5.18, style: 'dashed', labelSide: 'above' },
+          { label: 'Target cycle 4.40 min', value: 4.4, style: 'solid', labelSide: 'below' },
+        ],
+        band: band.value,
+      }),
+    })
+    app.mount(document.createElement('div'))
+    return { band, chart: charts[charts.length - 1]! }
+  }
+
+  it('draws each line labelled at its level, and the band between two levels with its label, with no bars at all', () => {
+    const { chart } = mountWithMarks()
+    const carrier = chart.option.series.at(-1)!
+    expect(carrier.data).toEqual([])
+    expect(carrier.markLine!.data.map(line => [line.yAxis, line.label.formatter, line.label.position, line.lineStyle.type])).toEqual([
+      [5.18, 'Takt 5.18 min', 'insideEndTop', 'dashed'],
+      [4.4, 'Target cycle 4.40 min', 'insideEndBottom', 'solid'],
+    ])
+    expect(carrier.markArea!.data).toEqual([[{ yAxis: 4.4 }, { yAxis: 5.18 }]])
+    expect(carrier.markArea!.label.formatter).toBe('Planned losses, not spare time')
+  })
+
+  it('gives the value axis a top over the highest level, since ECharts sizes it from the bars alone', () => {
+    const { chart } = mountWithMarks()
+    expect(chart.option.yAxis).toMatchObject({ min: 0, max: 6 })
+  })
+
+  it('reaches the highest bar too, and keeps the carrier out of the legend', () => {
+    const { chart } = mountWithMarks([
+      { label: 'Station load', data: [3, 9], role: 'main' },
+      { label: 'Capacity', data: [4, 4], role: 'comparison' },
+    ])
+    expect(chart.option.yAxis.max).toBe(15)
+    expect(chart.option.legend.data).toEqual(['Station load', 'Capacity'])
+    expect(chart.option.series).toHaveLength(3)
+  })
+
+  it('redraws when the band moves', async () => {
+    const { band, chart } = mountWithMarks()
+    band.value.from = 4
+    await nextTick()
+    expect(chart.option.series.at(-1)!.markArea!.data).toEqual([[{ yAxis: 4 }, { yAxis: 5.18 }]])
   })
 })

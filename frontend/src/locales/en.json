@@ -88,5 +88,63 @@
       "machine_held": "Machine",
       "bundle_handling": "Bundle handling"
     }
+  },
+  "takt": {
+    "heading": "Takt and target line",
+    "help": "Set the scenario for this line. Takt is the available time divided by the demand; the target cycle line sits at takt times the planned efficiency. Nothing here is saved.",
+    "field": {
+      "shift_min": "Shift, min",
+      "breaks_min": "Breaks, min",
+      "downtime_min": "Planned downtime, min",
+      "demand_pieces": "Demand, pieces",
+      "efficiency_pct": "Planned efficiency, %"
+    },
+    "efficiencyLabel": "Planned efficiency, % (line losses beyond PFD)",
+    "efficiencyHelp": "85% unless you change it. PFD: the personal, fatigue and machine-delay allowances, already inside each step's SAM.",
+    "answerLabel": "Takt",
+    "unit": "min",
+    "second": "Target cycle {target} min, at {pct}% planned efficiency",
+    "empty": "Enter the shift, breaks, planned downtime and demand to see takt.",
+    "refused": "Takt is not worked out yet:",
+    "problem": {
+      "blank": "{input}: enter a number. A blank is not read as 0.",
+      "not_a_number": "{input}: not a number.",
+      "negative": "{input}: cannot be below 0.",
+      "not_positive": "{input}: must be more than 0.",
+      "over_100": "{input}: cannot be over 100, because the target line would then sit above takt and the band between them would no longer be planned losses.",
+      "noAvailable": "Shift minus breaks minus planned downtime leaves {value} min. Available time must be more than 0.",
+      "notAScenario": "The scenario did not reach the backend as a set of inputs.",
+      "tooSmall": {
+        "takt_min": "Takt comes out under {value} min, too small to show at two decimals, so check the demand and the available time.",
+        "target_cycle_min": "The target cycle comes out under {value} min, too small to show at two decimals, so check the planned efficiency."
+      },
+      "efficiencyNotPositive": "{input}: must be more than 0, because at 0 or less the target line would sit at or below 0 min, with no line to size people to.",
+      "too_large": "{input}: must be under {limit}, because a larger figure cannot keep its two decimals.",
+      "tooLarge": {
+        "takt_min": "Takt comes out at {limit} min or more, too large to keep its two decimals, so check the demand."
+      }
+    },
+    "chart": {
+      "takt": "Takt {value} min",
+      "target": "Target cycle {value} min",
+      "band": "Planned losses, not spare time",
+      "axis": "Minutes per piece",
+      "aria": "Chart: takt at {takt} min, the target cycle line at {target} min, and the band between them shaded as planned losses, not spare time.",
+      "keyTakt": "Dashed line: takt, {value} min",
+      "keyTarget": "Solid line: target cycle, {value} min, at {pct}% planned efficiency",
+      "keyBand": "Shaded band: planned losses, not spare time"
+    },
+    "math": {
+      "available": "Available time, min",
+      "takt": "Takt, min",
+      "efficiency": "Planned efficiency, as a decimal",
+      "hundred": "100",
+      "target": "Target cycle, min",
+      "availableStep": "Available time",
+      "taktStep": "Takt",
+      "efficiencyStep": "Planned efficiency as a decimal",
+      "targetStep": "Target cycle line",
+      "pfdNote": "Planned efficiency is kept apart from the personal, fatigue and machine-delay (PFD) allowances. Those are already inside each step's SAM, applied once as × (1 + allowance), so they are not applied here and no loss is counted twice. Takt itself carries no efficiency."
+    }
   }
 }

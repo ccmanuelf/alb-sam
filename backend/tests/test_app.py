@@ -54,6 +54,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/sequences", ["GET"]),
         ("/api/sequences", ["POST"]),
         ("/api/sequences/{key}/{version}", ["GET"]),
+        ("/api/takt", ["POST"]),
     ]
 
 
