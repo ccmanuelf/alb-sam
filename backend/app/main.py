@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.storage import Conflict, NotFound, Storage
+from app.takt import Refused, takt
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 # The database file. ALB_SAM_DB moves it, as the browser tests do to start from an empty one.
@@ -59,6 +60,19 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return Response(content=text, media_type="application/json")
+
+    @app.post("/api/takt")
+    async def takt_line(request: Request) -> dict[str, Any]:
+        # A scenario is worked out and answered, not kept: nothing here writes to the database.
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        return takt(body)
+
+    @app.exception_handler(Refused)
+    def scenario_refused(_request: Any, exc: Refused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"refused": exc.problems})
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

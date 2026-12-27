@@ -1,23 +1,40 @@
 <script setup lang="ts">
 import type { BarSeriesOption } from 'echarts/charts'
-import type { GridComponentOption, LegendComponentOption, TooltipComponentOption } from 'echarts/components'
+import type { GridComponentOption, LegendComponentOption, MarkAreaComponentOption, MarkLineComponentOption, TooltipComponentOption } from 'echarts/components'
 import type { ComposeOption, ECharts } from 'echarts/core'
 import { BarChart } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { axisTop } from '@/lib/axis'
 
 // ECharts is the chart library for every interactive chart (design-system rules.md, rule 7). Only the parts this
 // chart uses are registered, so the build carries no other chart type.
-use([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+use([BarChart, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent, CanvasRenderer])
 
-type Option = ComposeOption<BarSeriesOption | GridComponentOption | LegendComponentOption | TooltipComponentOption>
+type Option = ComposeOption<BarSeriesOption | GridComponentOption | LegendComponentOption | MarkAreaComponentOption | MarkLineComponentOption | TooltipComponentOption>
 
 interface Series {
   label: string
   data: number[]
   role: 'main' | 'comparison'
+}
+
+/** A level across the whole plot, labelled at its right end: solid in ink, dashed in a quieter gray. */
+interface Line {
+  label: string
+  value: number
+  style: 'solid' | 'dashed'
+  /** Where the label sits: above the line, or under it. */
+  labelSide: 'above' | 'below'
+}
+
+/** A shaded band across the plot between two levels, labelled inside it. */
+interface Band {
+  from: number
+  to: number
+  label: string
 }
 
 const props = withDefaults(defineProps<{
@@ -27,10 +44,14 @@ const props = withDefaults(defineProps<{
   selectedIndex?: number | null
   badIndexes?: number[]
   axisLabel?: string
+  lines?: Line[]
+  band?: Band | null
 }>(), {
   selectedIndex: null,
   badIndexes: () => [],
   axisLabel: '',
+  lines: () => [],
+  band: null,
 })
 
 const emit = defineEmits<{ pick: [index: number] }>()
@@ -49,6 +70,10 @@ function buildOption(): Option {
   const family = getComputedStyle(document.body).fontFamily
   const text = { color: token('--subtle-foreground'), fontFamily: family, fontSize: 12 }
   const withLegend = props.series.length > 1
+  // Lines and a band need the value axis to reach them: ECharts sizes it from the bars alone, so with no bars it would
+  // not draw them at all. From 0, to a whole step above the highest level or bar.
+  const levels = [...props.lines.map(line => line.value), ...(props.band ? [props.band.from, props.band.to] : [])]
+  const marked = levels.length > 0
 
   // Rule 7: neutral by default, destructive for a bad status, cobalt for the selected bar.
   function mainColor(index: number) {
@@ -80,6 +105,7 @@ function buildOption(): Option {
       itemHeight: 12,
       // A click on a legend entry would hide its series, which would break the link with the grid (rule 7).
       selectedMode: false,
+      data: props.series.map(series => series.label),
       textStyle: { color: token('--muted-foreground'), fontFamily: family, fontSize: 12 },
     },
     tooltip: {
@@ -122,8 +148,9 @@ function buildOption(): Option {
       axisTick: { show: false },
       axisLabel: text,
       splitLine: { lineStyle: { color: token('--chart-grid') } },
+      ...(marked ? { min: 0, max: axisTop([...levels, ...props.series.flatMap(series => series.data)]) } : {}),
     },
-    series: props.series.map((series) => {
+    series: [...props.series.map((series): BarSeriesOption => {
       const main = series.role === 'main'
       return {
         type: 'bar',
@@ -144,7 +171,39 @@ function buildOption(): Option {
         barCategoryGap: '30%',
         barGap: '11%',
       }
-    }),
+    }), ...(marked ? [marks(text)] : [])],
+  }
+}
+
+// The lines and the band ride on a series of their own with no bars, so they never depend on the bars there are.
+function marks(text: { color: string, fontFamily: string, fontSize: number }): BarSeriesOption {
+  return {
+    type: 'bar',
+    name: '',
+    data: [],
+    silent: true,
+    markLine: {
+      silent: true,
+      symbol: 'none',
+      animation: false,
+      data: props.lines.map(line => ({
+        yAxis: line.value,
+        name: line.label,
+        lineStyle: { color: token(line.style === 'solid' ? '--foreground' : '--muted-foreground'), type: line.style, width: 2 },
+        label: { formatter: line.label, position: line.labelSide === 'above' ? 'insideEndTop' : 'insideEndBottom', ...text, color: token('--foreground') },
+      })),
+    },
+    ...(props.band
+      ? {
+          markArea: {
+            silent: true,
+            animation: false,
+            itemStyle: { color: token('--chart-2'), opacity: 0.6 },
+            label: { formatter: props.band.label, position: 'inside', ...text, color: token('--foreground') },
+            data: [[{ yAxis: props.band.from }, { yAxis: props.band.to }]],
+          },
+        }
+      : {}),
   }
 }
 
@@ -197,7 +256,7 @@ onBeforeUnmount(() => {
 })
 
 // Deep, so a series changed in place redraws too, not only a new array.
-watch(() => [props.labels, props.series, props.selectedIndex, props.badIndexes, props.axisLabel], draw, { deep: true })
+watch(() => [props.labels, props.series, props.selectedIndex, props.badIndexes, props.axisLabel, props.lines, props.band], draw, { deep: true })
 </script>
 
 <template>

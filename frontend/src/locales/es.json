@@ -88,5 +88,63 @@
       "machine_held": "Máquina",
       "bundle_handling": "Manejo de bulto"
     }
+  },
+  "takt": {
+    "heading": "Takt y línea objetivo",
+    "help": "Defina el escenario de esta línea. El takt es el tiempo disponible dividido entre la demanda; la línea del ciclo objetivo queda en el takt por la eficiencia planeada. Nada de esto se guarda.",
+    "field": {
+      "shift_min": "Turno, min",
+      "breaks_min": "Descansos, min",
+      "downtime_min": "Paro planeado, min",
+      "demand_pieces": "Demanda, piezas",
+      "efficiency_pct": "Eficiencia planeada, %"
+    },
+    "efficiencyLabel": "Eficiencia planeada, % (pérdidas de línea más allá de PFD)",
+    "efficiencyHelp": "85% salvo que usted la cambie. PFD: las tolerancias personales, por fatiga y por demoras de máquina, ya incluidas en el SAM de cada paso.",
+    "answerLabel": "Takt",
+    "unit": "min",
+    "second": "Ciclo objetivo {target} min, con {pct}% de eficiencia planeada",
+    "empty": "Escriba el turno, los descansos, el paro planeado y la demanda para ver el takt.",
+    "refused": "El takt todavía no se calcula:",
+    "problem": {
+      "blank": "{input}: escriba un número. Un campo vacío no se toma como 0.",
+      "not_a_number": "{input}: no es un número.",
+      "negative": "{input}: no puede ser menor que 0.",
+      "not_positive": "{input}: debe ser mayor que 0.",
+      "over_100": "{input}: no puede pasar de 100, porque la línea objetivo quedaría arriba del takt y la franja entre ambas ya no serían pérdidas planeadas.",
+      "noAvailable": "El turno menos los descansos y el paro planeado deja {value} min. El tiempo disponible debe ser mayor que 0.",
+      "notAScenario": "El escenario no llegó al backend como un conjunto de datos.",
+      "tooSmall": {
+        "takt_min": "El takt sale por debajo de {value} min, demasiado pequeño para mostrarse con dos decimales, así que revise la demanda y el tiempo disponible.",
+        "target_cycle_min": "El ciclo objetivo sale por debajo de {value} min, demasiado pequeño para mostrarse con dos decimales, así que revise la eficiencia planeada."
+      },
+      "efficiencyNotPositive": "{input}: debe ser mayor que 0, porque en 0 o menos la línea objetivo quedaría en 0 min o por debajo, sin una línea con la cual dimensionar al personal.",
+      "too_large": "{input}: debe ser menor que {limit}, porque una cifra mayor no puede conservar sus dos decimales.",
+      "tooLarge": {
+        "takt_min": "El takt sale en {limit} min o más, demasiado grande para conservar sus dos decimales, así que revise la demanda."
+      }
+    },
+    "chart": {
+      "takt": "Takt {value} min",
+      "target": "Ciclo objetivo {value} min",
+      "band": "Pérdidas planeadas, no tiempo de sobra",
+      "axis": "Minutos por pieza",
+      "aria": "Gráfica: takt en {takt} min, la línea del ciclo objetivo en {target} min y la franja entre ambas sombreada como pérdidas planeadas, no tiempo de sobra.",
+      "keyTakt": "Línea punteada: takt, {value} min",
+      "keyTarget": "Línea continua: ciclo objetivo, {value} min, con {pct}% de eficiencia planeada",
+      "keyBand": "Franja sombreada: pérdidas planeadas, no tiempo de sobra"
+    },
+    "math": {
+      "available": "Tiempo disponible, min",
+      "takt": "Takt, min",
+      "efficiency": "Eficiencia planeada, como decimal",
+      "hundred": "100",
+      "target": "Ciclo objetivo, min",
+      "availableStep": "Tiempo disponible",
+      "taktStep": "Takt",
+      "efficiencyStep": "Eficiencia planeada como decimal",
+      "targetStep": "Línea del ciclo objetivo",
+      "pfdNote": "La eficiencia planeada se mantiene aparte de las tolerancias personales, por fatiga y por demoras de máquina (PFD). Esas ya vienen dentro del SAM de cada paso, aplicadas una sola vez como × (1 + tolerancia), así que aquí no se aplican y ninguna pérdida se cuenta dos veces. El takt en sí no lleva eficiencia."
+    }
   }
 }

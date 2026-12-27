@@ -4,8 +4,12 @@ Line balancing and capacity from an operation sequence: takt, stations, people, 
 The app is being built in pieces, in the order the build plan sets. So far: the reader for the shared sequence file,
 and the screen that loads a sequence file saved by the Sequence builder, keeps it in a local database as it came and
 shows its steps, read only. A file the reader refuses is turned away with one line for each problem, naming the step.
-Takt and the target line come next. What it will do, and how it is
-checked, is in [`SPEC.md`](SPEC.md).
+For an opened sequence, a scenario of shift, breaks, planned downtime, demand and planned efficiency (85% unless
+changed, the line losses beyond the personal, fatigue and delay allowances) gives takt (available time ÷ demand) and the
+target cycle line (takt × planned efficiency), on a chart that shades the band between them as planned losses, not
+spare time, with the math shown step by step. A scenario with no available time or no demand is refused before any
+division, naming the input, and a blank is never read as 0. Scenarios are not saved. Stations and the balance come
+next. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -72,5 +76,10 @@ Balanceo de línea y capacidad a partir de una secuencia de operaciones. La apli
 piezas: ya están el lector del archivo de secuencia, una copia exacta del formato del
 [Sequence builder](https://github.com/ccmanuelf/sequence-builder) revisada por una prueba, y la pantalla que carga un archivo de
 secuencia, lo guarda tal como llegó en una base de datos local (`backend/data/alb-sam.db`, solo en tu máquina) y muestra
-sus pasos, solo lectura; el takt y la línea objetivo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+sus pasos, solo lectura. Para una secuencia abierta, un escenario de turno, descansos, paro planeado, demanda y
+eficiencia planeada (85% salvo que se cambie: las pérdidas de línea más allá de las tolerancias personales, por fatiga y
+por demoras) da el takt (tiempo disponible ÷ demanda) y la línea del ciclo objetivo (takt × eficiencia planeada), en una
+gráfica que sombrea la franja entre ambos como pérdidas planeadas, no tiempo de sobra, con el cálculo paso a paso. Un
+escenario sin tiempo disponible o sin demanda se rechaza antes de cualquier división, nombrando el dato, y un campo
+vacío nunca se toma como 0. Los escenarios no se guardan. Las estaciones y el balanceo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

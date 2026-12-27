@@ -28,8 +28,38 @@ export interface SequenceFile {
   [field: string]: unknown
 }
 
+/** The inputs of a takt scenario. A blank goes as null and is refused as blank, never read as 0. */
+export interface TaktInputs {
+  shift_min: number | null
+  breaks_min: number | null
+  downtime_min: number | null
+  demand_pieces: number | null
+  efficiency_pct: number | null
+}
+
+export type TaktInput = keyof TaktInputs
+
+/** What the backend refused in a scenario: the input (or the result) at fault and why, worded by the page. */
+export interface TaktProblem {
+  input: TaktInput | 'available_min' | 'takt_min' | 'target_cycle_min' | 'scenario'
+  reason: 'blank' | 'not_a_number' | 'negative' | 'not_positive' | 'over_100' | 'too_small' | 'too_large' | 'not_an_object'
+  value?: number
+  /** For too_large: the bound the value reached, which the page names. */
+  limit?: number
+}
+
+/** Takt and the target cycle line, worked out by the backend (backend/app/takt.py), in minutes. */
+export interface TaktResult {
+  inputs: { [Name in TaktInput]: number }
+  available_min: number
+  takt_min: number
+  efficiency: number
+  target_cycle_min: number
+  decimals: { available_min: number, takt_min: number, efficiency: number, target_cycle_min: number }
+}
+
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[]) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = []) {
     super(messages.join('; '))
   }
 }
@@ -46,7 +76,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
         : Array.isArray(body?.detail)
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
-    throw new ApiError(response.status, messages)
+    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [])
   }
   return body as T
 }
@@ -61,5 +91,11 @@ export const api = {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: file,
+  }),
+  // Worked out and answered, never kept. A refusal comes back as ApiError, its problems in `refused`.
+  takt: (inputs: TaktInputs) => call<TaktResult>('/api/takt', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(inputs),
   }),
 }
