@@ -1,0 +1,118 @@
+{
+  "format": "alb-sam-balance",
+  "format_version": 1,
+  "created_at": "2026-12-27T00:00:00Z",
+  "sequence": {
+    "key": "product-1",
+    "version": 3,
+    "product_name": "Product 1"
+  },
+  "scenario": {
+    "shift_min": 480.0,
+    "breaks_min": 40.0,
+    "downtime_min": 0.0,
+    "demand_pieces": 85.0,
+    "efficiency_pct": 85.0,
+    "bundle_pieces": 12,
+    "packout_pieces": null
+  },
+  "grades": [
+    {
+      "name": "A",
+      "pct": 100
+    },
+    {
+      "name": "B",
+      "pct": 60
+    },
+    {
+      "name": "C",
+      "pct": 40
+    }
+  ],
+  "operators": [
+    {
+      "name": "Operator 1",
+      "performance_pct": 100,
+      "station": 1,
+      "grades": {}
+    },
+    {
+      "name": "Operator 2",
+      "performance_pct": 100,
+      "station": 2,
+      "grades": {
+        "S20": "B"
+      }
+    }
+  ],
+  "stations": [
+    {
+      "number": 1,
+      "steps": [
+        {
+          "op_id": "S10",
+          "operation": "Match front and back",
+          "allowed_min": "0.23"
+        }
+      ],
+      "allowed_min": "0.23",
+      "operators": [
+        "Operator 1"
+      ],
+      "cycle_min": "0.23",
+      "people": 1,
+      "waiting_min": "0.885",
+      "over_target": false
+    },
+    {
+      "number": 2,
+      "steps": [
+        {
+          "op_id": "S20",
+          "operation": "Sew side seams",
+          "allowed_min": "0.6"
+        },
+        {
+          "op_id": "S30",
+          "operation": "Tie and pass bundle",
+          "allowed_min": "0.115"
+        }
+      ],
+      "allowed_min": "0.715",
+      "operators": [
+        "Operator 2"
+      ],
+      "cycle_min": "1.115",
+      "people": 1,
+      "waiting_min": "0",
+      "over_target": false
+    }
+  ],
+  "figures": {
+    "available_min": "440",
+    "takt_min": "5.18",
+    "target_cycle_min": "4.4",
+    "pitch_min": null,
+    "stations": 2,
+    "people_total": 2,
+    "bottleneck_station": 2,
+    "bottleneck_cycle_min": "1.115",
+    "output_per_hour": "53.81",
+    "output_per_shift": "394.62",
+    "forecast_per_shift": "335.43",
+    "short": false,
+    "gap_per_shift": "0",
+    "machines": [
+      {
+        "machine_tool": "Lockstitch",
+        "op_ids": [
+          "S20"
+        ],
+        "piece_min": "0.6",
+        "needed": "0.14",
+        "whole": 1
+      }
+    ]
+  }
+}

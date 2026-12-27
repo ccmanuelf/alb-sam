@@ -69,6 +69,14 @@ watch(raw, () => {
 })
 onBeforeUnmount(() => clearTimeout(timer))
 
+// A balance file loaded back sets the scenario it was made with (StationBalance, through SequenceList); each input
+// takes the file's value, a blank pack-out quantity staying blank, and the scenario is worked out again as if typed.
+function fill(inputs: TaktInputs) {
+  for (const name of [...FIELDS, ...COUNTS])
+    raw[name] = inputs[name] ?? ''
+}
+defineExpose({ fill })
+
 const words = computed<FormulaWords>(() => ({ roundUp: t('calc.words.roundUp'), larger: t('calc.words.larger'), smaller: t('calc.words.smaller') }))
 const steps = computed(() => (result.value ? mathSteps(result.value, t, locale.value, words.value) : []))
 const marks = computed(() => (result.value ? chartMarks(result.value, t, locale.value) : null))

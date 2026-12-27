@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { ActualProblem, Balance, BalanceStation, MoveProblem, SequenceRef, Skill, SkillProblem, StationOperator, TaktInputs } from '@/lib/api'
+import type { ActualProblem, Balance, BalanceStation, FileProblem, MoveProblem, SequenceRef, Skill, SkillProblem, StationOperator, TaktInputs } from '@/lib/api'
 import type { ActualForm } from '@/lib/capacity'
 import type { FormulaWords } from '@/lib/formula'
 import type { GradeRow, OperatorRow } from '@/lib/staffing'
-import { IconAlertTriangle, IconArrowsExchange, IconLayoutColumns, IconUserPlus } from '@tabler/icons-vue'
+import { IconAlertTriangle, IconArrowsExchange, IconDownload, IconFileImport, IconLayoutColumns, IconUserPlus } from '@tabler/icons-vue'
 import { useEventListener } from '@vueuse/core'
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,6 +14,7 @@ import { api, ApiError } from '@/lib/api'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
 import { allowed, bundleMath, chartAction, flagText, perBundleText, refusalText, stackedChart } from '@/lib/balance'
+import { balanceFileName, fileProblemText, restoredRows } from '@/lib/balanceFile'
 import { actualRequest, emptyActual } from '@/lib/capacity'
 import { droppedText, gradeRows, skillRequest, staffed, withOperator, withoutDropped } from '@/lib/staffing'
 import { minutes } from '@/lib/takt'
@@ -39,8 +40,13 @@ import StaffingPanel from '@/screens/StaffingPanel.vue'
 // the slowest station's cycle less its own, with the math under the stations. Each model planned on the scenario has
 // a screen of its own (SequenceList): its own stations, chart, people and capacity. `title` names the model when there
 // is more than one; each answer, or none, goes up as `balanced`, for the list of models past the target line.
+//
+// The balance file is the balance on the page as JSON (backend/app/balance_file.py): the backend writes it from what
+// the page sends and the page downloads it; a balance file loaded back is checked by the backend, refused by name when
+// it balances another sequence version or one not loaded, and restores this balance's stations, operators and grades,
+// and the scenario above (sent up as `restoreScenario`).
 const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null, title?: string }>()
-const emit = defineEmits<{ balanced: [balance: Balance | null] }>()
+const emit = defineEmits<{ balanced: [balance: Balance | null], restoreScenario: [inputs: TaktInputs] }>()
 const { t, locale } = useI18n()
 // Element ids of this screen's own, so two models on one page never share one.
 const uid = useId()
@@ -63,6 +69,11 @@ const skillProblems = ref<SkillProblem[]>([])
 // The actual result's fields (CapacityPanel), sent with each request while any is filled in.
 const actual = ref<ActualForm>(emptyActual())
 const actualProblems = ref<ActualProblem[]>([])
+const fileProblems = ref<FileProblem[]>([])
+const fileFailure = ref<string[]>([])
+const fileNote = ref('')
+const fileRefusedName = ref('')
+const balancePicker = ref<HTMLInputElement | null>(null)
 let asked = 0
 let againAfter = false
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -175,6 +186,63 @@ function picked(column: number, layer: number | null) {
     send(action.opId, action.to)
 }
 
+// The balance on the page, written by the backend as the balance file, downloaded under the sequence's name.
+async function download() {
+  if (!balance.value || !props.scenario)
+    return
+  fileProblems.value = []
+  fileFailure.value = []
+  try {
+    const data = await api.balanceFile(props.sequence, props.scenario, balance.value.stations.map(station => station.op_ids), skillRequest(grades.value, operators.value))
+    const name = balanceFileName(props.sequence.key, props.sequence.version)
+    const url = URL.createObjectURL(new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.click()
+    URL.revokeObjectURL(url)
+    fileNote.value = t('balanceFile.saved', { name })
+  }
+  catch (error) {
+    fileNote.value = ''
+    fileFailure.value = failed(error)
+  }
+}
+
+// A balance file loaded back: the backend checks it against this balance's sequence, then the page takes its
+// operators, grades and scenario, and asks for its stations.
+async function pickedBalance(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file)
+    return
+  fileProblems.value = []
+  fileFailure.value = []
+  fileNote.value = ''
+  try {
+    const restore = await api.readBalanceFile(file, props.sequence)
+    const rows = restoredRows(restore.skill)
+    grades.value = rows.grades
+    gradesHeld.value = true
+    operators.value = rows.operators
+    actual.value = emptyActual()
+    emit('restoreScenario', restore.scenario)
+    movedNote.value = ''
+    droppedNote.value = []
+    fileNote.value = restore.figures_match
+      ? t('balanceFile.restored', { name: file.name })
+      : t('balanceFile.restoredDiffer', { name: file.name, parts: restore.differences.map(part => t(`balanceFile.part.${part}`)).join(', ') })
+    const skillNow: Skill = { grades: restore.skill.grades, operators: restore.skill.operators }
+    ask(() => api.restation(props.sequence, restore.scenario, restore.stations, undefined, skillNow))
+  }
+  catch (error) {
+    fileRefusedName.value = file.name
+    fileProblems.value = error instanceof ApiError ? error.fileRefused : []
+    fileFailure.value = fileProblems.value.length ? [] : failed(error)
+  }
+}
+
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.key === 'Escape' && selected.value !== null)
     selected.value = null
@@ -270,9 +338,23 @@ watch(shown, (now) => {
     <h2 :id="`${uid}-heading`" class="mb-1 text-heading-3">{{ title ? `${t('balance.heading')} · ${title}` : t('balance.heading') }}</h2>
     <p class="mb-3 max-w-3xl text-subtle-foreground">{{ t('balance.help') }}</p>
     <p v-if="!scenario" class="mb-3" data-testid="balance-waiting">{{ t('balance.waiting') }}</p>
-    <button type="button" class="obtn" :disabled="!scenario" data-testid="propose" @click="propose">
-      <IconLayoutColumns class="ic" aria-hidden="true" />{{ balance ? t('balance.again') : t('balance.propose') }}
-    </button>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="obtn" :disabled="!scenario" data-testid="propose" @click="propose">
+        <IconLayoutColumns class="ic" aria-hidden="true" />{{ balance ? t('balance.again') : t('balance.propose') }}
+      </button>
+      <input ref="balancePicker" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="balance-file-input" @change="pickedBalance">
+      <button type="button" class="obtn" data-testid="balance-file-load" @click="balancePicker?.click()">
+        <IconFileImport class="ic" aria-hidden="true" />{{ t('balanceFile.load') }}
+      </button>
+    </div>
+    <p v-if="fileNote" role="status" class="mt-3 max-w-3xl" data-testid="balance-file-note">{{ fileNote }}</p>
+    <div v-if="fileProblems.length || fileFailure.length" role="alert" class="refused mt-3 max-w-3xl" data-testid="balance-file-refusal">
+      <p class="font-semibold">{{ fileProblems.length ? t('balanceFile.refused', { name: fileRefusedName }) : t('sequences.problem') }}</p>
+      <ul class="mt-1 list-disc pl-5">
+        <li v-for="(problem, index) in fileProblems" :key="index">{{ fileProblemText(problem, t) }}</li>
+        <li v-for="(line, index) in fileFailure" :key="`f-${index}`">{{ line }}</li>
+      </ul>
+    </div>
 
     <div v-if="failure.length" role="alert" class="refused mt-3 max-w-3xl" data-testid="balance-failure">
       <p class="font-semibold">{{ t('sequences.problem') }}</p>
@@ -413,6 +495,14 @@ watch(shown, (now) => {
       <StaffingPanel v-model:operators="operators" v-model:grades="grades" :balance="balance" :problems="skillProblems" />
 
       <CapacityPanel v-model:actual="actual" :balance="balance" :problems="actualProblems" />
+
+      <section :aria-labelledby="`${uid}-file-heading`" class="max-w-3xl" data-testid="balance-file">
+        <h3 :id="`${uid}-file-heading`" class="mb-1 text-heading-3">{{ t('balanceFile.heading') }}</h3>
+        <p class="mb-3 text-subtle-foreground">{{ t('balanceFile.help') }}</p>
+        <button type="button" class="obtn" :disabled="pending" data-testid="balance-file-download" @click="download">
+          <IconDownload class="ic" aria-hidden="true" />{{ t('balanceFile.download') }}
+        </button>
+      </section>
     </div>
   </section>
 </template>

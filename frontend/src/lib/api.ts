@@ -314,8 +314,33 @@ export interface MoveProblem {
   to: number
 }
 
+/** What the backend refused in a balance file (backend/app/balance_file.py), named, worded by the page. */
+export interface FileProblem {
+  field: string
+  reason: string
+  value?: string | number | null
+  key?: string
+  version?: number
+  open_key?: string
+  open_version?: number
+  limit_mb?: number
+  byte?: number
+  check?: string
+}
+
+/** A balance file read back: the inputs that restore the balance, and whether its figures are the ones worked out now. */
+export interface BalanceRestore {
+  sequence: SequenceRef
+  product_name: string
+  scenario: TaktInputs
+  stations: string[][]
+  skill: Skill
+  figures_match: boolean
+  differences: string[]
+}
+
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = []) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = [], readonly fileRefused: FileProblem[] = []) {
     super(messages.join('; '))
   }
 }
@@ -332,7 +357,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
         : Array.isArray(body?.detail)
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
-    throw new ApiError(response.status, messages, Array.isArray(body?.refused) ? body.refused : [], Array.isArray(body?.move_refused) ? body.move_refused : [], Array.isArray(body?.skill_refused) ? body.skill_refused : [], Array.isArray(body?.actual_refused) ? body.actual_refused : [])
+    const list = (name: string) => (Array.isArray(body?.[name]) ? body[name] : [])
+    throw new ApiError(response.status, messages, list('refused'), list('move_refused'), list('skill_refused'), list('actual_refused'), list('balance_file_refused'))
   }
   return body as T
 }
@@ -369,5 +395,20 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sequence, scenario, stations, ...(move ? { move } : {}), ...(skill ? { skill } : {}), ...(actual ? { actual } : {}) }),
+    }),
+  // The balance file for the page's balance, worked out again by the backend, for the page to download.
+  balanceFile: (sequence: SequenceRef, scenario: TaktInputs, stations: string[][], skill: Skill) =>
+    call<Record<string, unknown>>('/api/balance/file', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sequence, scenario, stations, skill }),
+    }),
+  // A balance file read back for the open sequence's balance: refused by name, in `fileRefused`, when it is not one,
+  // or balances another or an unloaded sequence version.
+  readBalanceFile: (file: Blob, open: SequenceRef) =>
+    call<BalanceRestore>(`/api/balance/file/read?key=${encodeURIComponent(open.key)}&version=${open.version}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: file,
     }),
 }

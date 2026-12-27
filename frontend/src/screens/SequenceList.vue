@@ -20,6 +20,8 @@ import TaktScenario from '@/screens/TaktScenario.vue'
 const { t, locale } = useI18n()
 
 const rows = ref<SequenceRow[] | null>(null)
+// The scenario screen, so a balance file loaded back can set the scenario it was made with.
+const taktScreen = ref<InstanceType<typeof TaktScenario> | null>(null)
 const shown = ref<SequenceFile | null>(null)
 // The open sequence's scenario as the backend accepted it, for its stations; null until then.
 const scenario = ref<TaktInputs | null>(null)
@@ -200,7 +202,7 @@ onMounted(list)
     </section>
 
     <!-- Keyed to the opened sequence and version, so opening another one starts its scenario fresh. -->
-    <TaktScenario v-if="shown" :key="`${shown.sequence.key}-${shown.sequence.version}`" @worked="scenario = $event" />
+    <TaktScenario v-if="shown" ref="taktScreen" :key="`${shown.sequence.key}-${shown.sequence.version}`" @worked="scenario = $event" />
 
     <section v-if="summary.length" aria-labelledby="models-heading" class="max-w-3xl" data-testid="models">
       <h2 id="models-heading" class="mb-1 text-heading-3">{{ t('models.heading') }}</h2>
@@ -217,6 +219,7 @@ onMounted(list)
       :scenario="scenario"
       :title="models.length ? t('models.model', { name: shown.sequence.product_name, n: shown.sequence.version }) : undefined"
       @balanced="balances.set(keyOf(shown.sequence), $event)"
+      @restore-scenario="taktScreen?.fill($event)"
     />
     <div v-for="model in models" :key="`model-${keyOf(model)}`" class="flex flex-col gap-3" data-testid="model">
       <button type="button" class="obtn self-start" :aria-label="t('models.removeNamed', { name: model.product_name, n: model.version })" data-testid="remove-model" @click="removeModel(model)">
@@ -227,6 +230,7 @@ onMounted(list)
         :scenario="scenario"
         :title="t('models.model', { name: model.product_name, n: model.version })"
         @balanced="balances.set(keyOf(model), $event)"
+        @restore-scenario="taktScreen?.fill($event)"
       />
     </div>
   </div>

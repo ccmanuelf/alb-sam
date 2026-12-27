@@ -648,6 +648,26 @@
             "source": "Lean Enterprise Institute, Lean Lexicon, “Pitch”, https://www.lean.org/lexicon-terms/pitch/, retrieved 2026-12-10: “takt time x pack-out quantity = pitch”, 1 minute × 20 pieces = 20 minutes"
           }
         }
+      },
+      "file": {
+        "title": "The balance file",
+        "body": {
+          "what": "Download the balance file to keep a balance: the sequence version it balances, the scenario, the grades and operators, the stations with their steps, and the figures, in minutes and quantities only, never a rate or a cost. The backend writes it; its format, a schema and an example are in balance-format/.",
+          "back": "To load it back, first load the same sequence version it balances (the Sequence builder's file, with the same key and version) and open it; then load the balance file on that version's balance. It restores the scenario, the stations, the operators and the grades, and every figure is worked out again; when one in the file differs, the page names the part.",
+          "refused": "A file that is not a balance file, of a newer format version, with a rate or a cost, not as its schema sets, or for another sequence version or one not loaded is refused, naming it. Nothing is kept."
+        },
+        "examples": {
+          "restore": {
+            "given": "The example file balance-format/examples/example-balance.json, loaded back with the shared example file format/examples/valid/product-1-v3.json loaded and open",
+            "result": "Restored: 2 stations (S10; S20, S30), Operator 1 and Operator 2; its figures are the ones worked out now",
+            "source": "This app's balance file format, balance-format/, and the shared example sequence file (SPEC, D1: exports working)"
+          },
+          "notLoaded": {
+            "given": "The same file, with format/examples/valid/product-1-v3.json not loaded",
+            "result": "It balances product-1 version 3, which is not loaded: load that sequence version first.",
+            "source": "This app's balance file format, balance-format/, and the shared example sequence file (SPEC, D1: exports working)"
+          }
+        }
       }
     }
   },
@@ -661,5 +681,37 @@
     "station": "station {n}",
     "within": "{name}, version {n}: no station past the target line.",
     "notYet": "{name}, version {n}: not balanced yet."
+  },
+  "balanceFile": {
+    "heading": "Balance file",
+    "help": "Download this balance as a file: the sequence version, scenario, operators and grades, stations and figures, in minutes and quantities only. Load it back here, on this same sequence version (load and open it first), to restore it.",
+    "download": "Download the balance file",
+    "load": "Load a balance file",
+    "saved": "Saved as {name}.",
+    "refused": "{name} was not loaded:",
+    "restored": "{name} restored; its figures are the ones worked out now.",
+    "restoredDiffer": "{name} restored from its inputs. These parts of it differ from what is worked out now, which is shown: {parts}.",
+    "part": {
+      "sequence": "sequence",
+      "scenario": "scenario",
+      "grades": "grades",
+      "operators": "operators",
+      "stations": "stations",
+      "figures": "figures"
+    },
+    "problem": {
+      "file_too_large": "The file is larger than {mb} MB.",
+      "not_utf8": "The file is not UTF-8 text.",
+      "not_json": "The file is not JSON.",
+      "repeated_key": "A key appears twice in one object.",
+      "not_an_object": "The file is not a JSON object.",
+      "not_a_balance_file": "Not a balance file of this app.",
+      "newer": "{field}: version {value} is newer than the version 1 this app reads.",
+      "not_supported": "{field}: not the version 1 this app reads.",
+      "rate_or_cost": "{field}: names a rate or a cost, and a balance file carries minutes and quantities only.",
+      "schema": "{field}: not as the balance file's format sets it.",
+      "sequence_not_loaded": "It balances {key} version {version}, which is not loaded: load that sequence version first.",
+      "other_sequence": "It balances {key} version {version}, not {openKey} version {openVersion}, the one this balance is for."
+    }
   }
 }

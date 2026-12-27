@@ -8,11 +8,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app import balance_file
 from app.balance import BadRequest, MoveRefused, propose, restation
 from app.capacity import ActualRefused
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.staffing import SkillRefused
-from app.storage import Conflict, NotFound, Storage
+from app.storage import Conflict, NotFound, Storage, _now
 from app.takt import Refused, takt
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -120,6 +121,37 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
     @app.exception_handler(Refused)
     def scenario_refused(_request: Any, exc: Refused) -> JSONResponse:
         return JSONResponse(status_code=422, content={"refused": exc.problems})
+
+    async def file_body(request: Request, refused: type[ValueError]) -> str:
+        # A file's text, as the page read it from the chosen file, up to one byte past the reader's limit, so a larger
+        # body is refused without being held whole; refused as `refused` names.
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FILE_BYTES:
+                raise refused([{"field": "file", "reason": "file_too_large", "limit_mb": MAX_FILE_BYTES // (1024 * 1024)}])
+        try:
+            return bytes(body).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise refused([{"field": "file", "reason": "not_utf8", "byte": exc.start}]) from exc
+
+    @app.post("/api/balance/file")
+    async def write_balance_file(request: Request) -> JSONResponse:
+        # The balance file for the page's balance, worked out again here, to download. Nothing is kept.
+        data = balance_file.export(await balance_body(request), stored, _now())
+        return JSONResponse(content=data)
+
+    @app.post("/api/balance/file/read")
+    async def read_balance_file(request: Request, key: str | None = None, version: int | None = None) -> dict[str, Any]:
+        # A balance file read back, for the balance of the sequence the page has open (key and version): checked,
+        # then the inputs that restore it. Nothing is kept.
+        text = await file_body(request, balance_file.BalanceFileRefused)
+        expected = (key, version) if key is not None and version is not None else None
+        return balance_file.read(text, expected, storage.file, NotFound, _now())
+
+    @app.exception_handler(balance_file.BalanceFileRefused)
+    def balance_file_refused(_request: Any, exc: balance_file.BalanceFileRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"balance_file_refused": exc.problems})
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
