@@ -1,4 +1,8 @@
-"""Loaded sequence files in SQLite: one row per product version, holding the file exactly as it was loaded.
+"""Loaded sequence files in SQLite: one row per product version, holding the file exactly as it was loaded. And the
+rate card (SPEC S7, D5; app/costing.py), one row per version, append-only like a sequence's versions: the same three
+triggers refuse an UPDATE, a DELETE and a second row with the same version (an INSERT OR REPLACE included, since SQLite
+runs no DELETE trigger when it replaces a row). The schema runs at every start, so an older database gets any trigger
+it lacks then.
 
 ALB-SAM never edits a sequence (SPEC › Expectations): it reads a saved version from the Sequence builder. No code here
 updates or deletes a row, and three triggers refuse an UPDATE, a DELETE and a second row with the same product and
@@ -11,6 +15,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+import json
 from typing import Any
 
 from app.sequence_file import read_sequence
@@ -33,6 +38,19 @@ BEGIN SELECT RAISE(ABORT, 'a loaded sequence is never removed'); END;
 CREATE TRIGGER IF NOT EXISTS sequence_is_never_replaced BEFORE INSERT ON sequence
 WHEN EXISTS (SELECT 1 FROM sequence WHERE product_key = NEW.product_key AND version = NEW.version)
 BEGIN SELECT RAISE(ABORT, 'a loaded sequence is never replaced'); END;
+CREATE TABLE IF NOT EXISTS rate_card (
+    version INTEGER PRIMARY KEY,
+    currency TEXT NOT NULL,
+    rates TEXT NOT NULL,
+    saved_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS rate_card_is_never_edited BEFORE UPDATE ON rate_card
+BEGIN SELECT RAISE(ABORT, 'a saved rate card is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS rate_card_is_never_removed BEFORE DELETE ON rate_card
+BEGIN SELECT RAISE(ABORT, 'a saved rate card is never removed'); END;
+CREATE TRIGGER IF NOT EXISTS rate_card_is_never_replaced BEFORE INSERT ON rate_card
+WHEN EXISTS (SELECT 1 FROM rate_card WHERE version = NEW.version)
+BEGIN SELECT RAISE(ABORT, 'a saved rate card is never replaced'); END;
 """
 
 
@@ -42,6 +60,15 @@ class NotFound(LookupError):
 
 class Conflict(ValueError):
     pass
+
+
+class StaleCard(ValueError):
+    """A rate card save based on a version that is no longer the newest: saving it would quietly undo the newer one."""
+
+    def __init__(self, base: int | None, newest: int):
+        super().__init__(f"the card was based on version {base}, but version {newest} is the newest")
+        self.base = base
+        self.newest = newest
 
 
 def _now() -> str:
@@ -118,3 +145,40 @@ class Storage:
         if row is None:
             raise NotFound(f"no version {version} of {key!r} is loaded")
         return row[0]
+
+    def rate_card(self) -> dict[str, Any] | None:
+        """The rate card's latest version, or None when none was ever saved."""
+        with self._connect() as db:
+            row = db.execute("SELECT version, currency, rates, saved_at FROM rate_card ORDER BY version DESC LIMIT 1").fetchone()
+        if row is None:
+            return None
+        return {"version": row[0], "currency": row[1], "rates": json.loads(row[2]), "saved_at": row[3],
+                "placeholder": False}
+
+    def save_rate_card(self, card: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        """Keep a checked rate card (app/costing.py, read_card) as the next version. A card the same as the latest, its
+        currency and its rates in the same order, keeps no new version: the latest comes back, with False.
+
+        The card names the version it was edited from (base_version, None for no card yet). When that is no longer the
+        newest, StaleCard is raised and nothing is kept, so a save from a page opened before another save never quietly
+        undoes it."""
+        rates = json.dumps(card["rates"], ensure_ascii=False, separators=(",", ":"))
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute("SELECT version, currency, rates FROM rate_card ORDER BY version DESC LIMIT 1").fetchone()
+                if row is not None and card["base_version"] != row[0]:
+                    raise StaleCard(card["base_version"], row[0])
+                if row is None and card["base_version"] is not None:
+                    raise NotFound(f"no version {card['base_version']} of the rate card is saved")
+                new = row is None or (row[1], row[2]) != (card["currency"], rates)
+                if new:
+                    db.execute("INSERT INTO rate_card (version, currency, rates, saved_at) VALUES (?, ?, ?, ?)",
+                               ((row[0] if row else 0) + 1, card["currency"], rates, _now()))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        kept = self.rate_card()
+        assert kept is not None
+        return kept, new

@@ -19,6 +19,7 @@ import { actualRequest, emptyActual } from '@/lib/capacity'
 import { droppedText, gradeRows, skillRequest, staffed, withOperator, withoutDropped } from '@/lib/staffing'
 import { minutes } from '@/lib/takt'
 import CapacityPanel from '@/screens/CapacityPanel.vue'
+import CostPanel from '@/screens/CostPanel.vue'
 import StaffingPanel from '@/screens/StaffingPanel.vue'
 
 // Stations for the open sequence against its takt scenario (SPEC S3, D2, AC3). The backend proposes them by ranked
@@ -33,7 +34,8 @@ import StaffingPanel from '@/screens/StaffingPanel.vue'
 // grades works the same stations out again shortly after the typing pauses. A grade the backend drops, because its
 // step is no longer in its operator's station, is taken off the operator's row too, and the page says so. The
 // capacity panel under them shows the backend's output from the slowest station and the balance measures; its actual
-// result's fields go with every request too, and an edit to them works the same stations out again the same way.
+// result's fields go with every request too, and an edit to them works the same stations out again the same way. The
+// cost view under it (CostPanel, SPEC S7) shows only to a PowerUser or an Admin, and prices each answer's balance.
 //
 // Bundles and waiting (SPEC S5): a step whose time basis is per bundle sits in its station with its share per piece,
 // the backend's allowed minutes per bundle ÷ the scenario's bundle size, and each station shows its waiting per piece,
@@ -495,6 +497,8 @@ watch(shown, (now) => {
       <StaffingPanel v-model:operators="operators" v-model:grades="grades" :balance="balance" :problems="skillProblems" />
 
       <CapacityPanel v-model:actual="actual" :balance="balance" :problems="actualProblems" />
+
+      <CostPanel :balance="balance" />
 
       <section :aria-labelledby="`${uid}-file-heading`" class="max-w-3xl" data-testid="balance-file">
         <h3 :id="`${uid}-file-heading`" class="mb-1 text-heading-3">{{ t('balanceFile.heading') }}</h3>

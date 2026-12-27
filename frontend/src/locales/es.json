@@ -407,6 +407,82 @@
       "rules": "La producción sale de la estación más lenta, nunca del promedio; la producción de una estación es la suma sobre sus operarios en paralelo de 60 ÷ el tiempo de cada uno. El contenido de trabajo es minutos permitidos × cuadrilla, sumado sobre los pasos. El pronóstico aplica la eficiencia planeada a esa producción, nunca a la producción teórica. Cada cifra se calcula con valores exactos y se muestra completa, o redondeada a 2 decimales, la mitad hacia arriba, cuando su división no termina, así que una cadena rehecha a mano con cifras redondeadas puede diferir en su último decimal."
     }
   },
+  "cost": {
+    "heading": "Costo de cotización",
+    "help": "Costo por pieza a partir de los minutos después del balanceo y la tarjeta de tarifas, con la demanda del escenario como volumen. Solo un PowerUser o un Admin ve tarifas y costos. El backend calcula cada cifra de nuevo para el balanceo de arriba. La tarjeta de tarifas se edita una vez para toda la página, debajo de los balanceos.",
+    "placeholder": "Tarifas de ejemplo, no cifras reales: tarifas inventadas de la demostración pública, para mostrar cómo funciona la vista. Ejecute la aplicación en su propia máquina para guardar su propia tarjeta de tarifas.",
+    "card": "Tarjeta de tarifas: un costo por hora para cada nivel de habilidad",
+    "cardHelp": "Una tarjeta para cada modelo de esta página: al guardarla se vuelve a calcular cada vista de costo.",
+    "noCard": "Aún no hay tarjeta de tarifas. Escriba un costo por hora para cada nivel de habilidad y guárdela.",
+    "placeholderCard": "Tarjeta de ejemplo, no guardada",
+    "version": "Versión {n}",
+    "pricedWith": "Calculado con la versión {n} de la tarjeta de tarifas.",
+    "currency": "Moneda",
+    "currencyHint": "Escriba la moneda",
+    "rateFor": "Tarifa por hora, {level}",
+    "noGrade": "sin grado",
+    "row": "tarifa {n}",
+    "save": "Guardar la tarjeta de tarifas",
+    "saved": "Guardada como versión {n}.",
+    "unchanged": "Nada cambió: la tarjeta sigue en la versión {n}.",
+    "stale": "No se guardó: la tarjeta de tarifas se guardó como versión {n} en otro lugar desde que esta página la leyó, y guardar esta desharía ese cambio. Ahora se muestra la versión {n}; revise sus tarifas y guarde de nuevo.",
+    "refused": "La tarjeta de tarifas no se guardó:",
+    "problem": {
+      "malformed": "No se pudo leer la tarjeta de tarifas.",
+      "currency": {
+        "too_long": "La moneda tiene más de {limit} caracteres.",
+        "not_text": "La moneda debe ser texto."
+      },
+      "level": {
+        "blank": "{level} no tiene nombre de nivel.",
+        "repeated": "{level} aparece más de una vez.",
+        "too_long": "{level}: el nombre del nivel es demasiado largo."
+      },
+      "per_hour": {
+        "blank": "{level}: escriba una tarifa.",
+        "not_a_number": "{level}: la tarifa no es un número.",
+        "negative": "{level}: una tarifa no puede ser menor que 0."
+      },
+      "too_large": "{level}: la tarifa debe ser menor que {limit}."
+    },
+    "reason": {
+      "no_rate_card": "Aún no hay tarjeta de tarifas guardada, así que no se da ningún costo. Escriba una tarifa para {levels} y guarde la tarjeta.",
+      "missing_rates": "La tarjeta no tiene tarifa para {levels}, así que no se da ningún costo. Escriba una y guarde la tarjeta.",
+      "no_station_time": "Ninguna estación tiene tiempo de trabajo, así que la línea no tiene producción y ninguna regla da minutos después del balanceo."
+    },
+    "postBalance": "Minutos después del balanceo por pieza",
+    "postBalanceValue": "{value} min ({people} personas × el ciclo de la línea, {cycle} min)",
+    "perPiece": "Costo por pieza",
+    "forVolume": "Costo de {n} piezas",
+    "levelCol": "Nivel de habilidad",
+    "minCol": "Minutos por pieza",
+    "rateCol": "Tarifa por hora",
+    "costCol": "Costo por pieza",
+    "noRate": "sin tarifa",
+    "showMath": "Ver el cálculo",
+    "hideMath": "Ocultar el cálculo",
+    "math": {
+      "heading": "El cálculo detrás del costo",
+      "postStep": "Minutos después del balanceo",
+      "cycle": "Ciclo de la línea, min",
+      "people": "Personas en la línea",
+      "post": "Minutos después del balanceo por pieza",
+      "levelStep": "Minutos en cada nivel de habilidad",
+      "share": "Estación {n}, {name}, en {level}, min",
+      "perOperator": "Personas por operario",
+      "levelMin": "Minutos en pasos en {level}",
+      "time": "Tiempo del operario, min",
+      "atLevel": "Minutos en {level}",
+      "costStep": "Costo por pieza",
+      "levelCost": "Costo por pieza en {level}",
+      "rate": "Tarifa por hora en {level}",
+      "piece": "Costo por pieza",
+      "pieceExact": "Costo por pieza, exacto",
+      "volume": "Costo del volumen",
+      "volumePieces": "Volumen, piezas",
+      "rules": "Cada persona de la línea cobra la hora completa, y la línea hace la producción de su estación más lenta, así que cada una cuesta el ciclo de la línea por pieza, espera incluida. Los minutos de un operario van a los niveles de habilidad de sus pasos según su parte de su tiempo. No se aplica la eficiencia planeada. Cada valor se calcula exacto; los minutos se muestran completos o redondeados a 2 decimales, la mitad hacia arriba, y cada costo se redondea a 2 decimales, la mitad hacia arriba, desde su propio valor exacto, así que las partes mostradas pueden diferir del total mostrado en 0,01."
+    }
+  },
   "guide": {
     "open": "Guía",
     "heading": "Guía de uso",
@@ -617,6 +693,29 @@
             "given": "Una estación de 5,5 min con 23 operarios; turno 600 min, descansos 0 min, paro planeado 0 min, demanda 1380 piezas, eficiencia planeada 85%; 1380 piezas hechas, 13800 min trabajados",
             "result": "eficiencia sobre el tiempo disponible del escenario 55%; eficiencia global 55%",
             "source": "Islam et al. (2019), European Scientific Journal 15(33), p. 151, https://core.ac.uk/download/493002794.pdf, consultado el 2026-12-10: 1380 × 5,5 ÷ (23 × 10 × 60) = 55%"
+          }
+        }
+      },
+      "cost": {
+        "title": "Costo de cotización y la tarjeta de tarifas",
+        "body": {
+          "who": "Solo un PowerUser o un Admin ve o edita tarifas y costos; los demás roles nunca los ven. En su propia máquina (modo individual) usted es Admin.",
+          "card": "La tarjeta de tarifas es un costo por hora para cada nivel de habilidad: cada grado por su nombre, y \"sin grado\" para los pasos hechos al ritmo propio del operario. Escriba su moneda; no se supone ninguna. Guardar un cambio conserva la versión siguiente, y ninguna versión se cambia nunca. La demostración pública muestra tarifas de ejemplo, no cifras reales.",
+          "minutes": "Los minutos después del balanceo son lo que se paga a las personas de la línea por pieza: personas × el ciclo de la línea, espera incluida. Los minutos de cada operario van a los niveles de sus pasos según su parte de su tiempo.",
+          "cost": "El costo por pieza suma los minutos de cada nivel × su tarifa ÷ 60; el volumen es la demanda del escenario, y no se aplica la eficiencia planeada. Los costos se muestran redondeados a 2 decimales, la mitad hacia arriba, desde el valor exacto."
+        },
+        "formulas": {
+          "cycle": "Ciclo de la línea, min = ((60) ÷ (Producción de la línea por hora))",
+          "post": "Minutos después del balanceo por pieza = ((Personas en la línea) × (Ciclo de la línea, min))",
+          "share": "Minutos en un nivel, un operario = (((Personas por operario) × (Ciclo de la línea, min)) × ((Minutos en pasos en el nivel) ÷ (Tiempo del operario, min)))",
+          "level": "Costo por pieza en un nivel = (((Minutos en el nivel) × (Tarifa por hora)) ÷ (60))",
+          "volume": "Costo del volumen = ((Costo por pieza, exacto) × (Volumen, piezas))"
+        },
+        "examples": {
+          "illustration": {
+            "given": "Inventado para ilustrar: estación 1, S1 0,5 min al ritmo del operario; estación 2, S2 0,24 min en grado B (60%); volumen 1000 piezas; tarifas 12 por hora sin grado, 9 en B",
+            "result": "ciclo de la línea 0,5 min; después del balanceo 1 min; sin grado 0,5 min, B 0,5 min; costo por pieza 0,18 (0,175 exacto); del volumen 175,00",
+            "source": "Una ilustración inventada, no medida ni una respuesta publicada: el SPEC no tiene respuesta conocida para el costo. Calculada con las fórmulas de arriba y revisada con el propio código de la aplicación por sus pruebas."
           }
         }
       },

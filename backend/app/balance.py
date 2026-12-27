@@ -38,7 +38,7 @@ operators, the time for each, its cycle, its people and the line's machines come
 the page sends its operators and grade list with the stations, and an operator moves with its station. A station is
 proposed on allowed minutes; it is flagged past the target line on its cycle. Capacity in pieces, the
 balance measures and, when the page sends one, an actual result's efficiencies come from app/capacity.py. Rates and
-costs come later (SPEC S7).
+costs never go out here: the cost view works them from the same stations (app/costing.py, SPEC S7).
 """
 
 import heapq
@@ -193,7 +193,10 @@ def station_minutes(data: dict[str, Any], bundle: int, stations: list[list[str]]
 
 
 def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], stations: list[list[int]],
-            moved: dict[str, Any] | None, skill: Skill, actual: dict[str, Any] | None) -> dict[str, Any]:
+            moved: dict[str, Any] | None, skill: Skill,
+            actual: dict[str, Any] | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The answer, and each station's exact times for its operators, people and crew, which the cost view uses
+    (app/costing.py) and which never go out in the answer."""
     target = exact_value(scenario, "target_cycle_min")
     ops = line.operations
     stations = [sorted(members, key=line.rank.__getitem__) for members in stations]
@@ -202,7 +205,7 @@ def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], station
     shown, flags, timed = [], [], []
     for number, (members, crew) in enumerate(zip(stations, staffed["stations"], strict=True), start=1):
         timed.append({"number": number, "operators": [t["name"] for t in crew["operators"]], "people": crew["people"],
-                      "times": crew.pop("_times")})
+                      "times": crew.pop("_times"), "levels": crew.pop("_levels"), "crew": crew.pop("_crew")})
         total = sum((line.allowed[i] for i in members), Fraction(0))
         shown.append({
             "number": number,
@@ -248,7 +251,7 @@ def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], station
         "operators": staffed["operators"],
         "grades_dropped": staffed["grades_dropped"],
         "capacity": capacity(timed, labour, scenario, actual),
-    }
+    }, timed
 
 
 def _body(body: Any, names: tuple[str, ...]) -> dict[str, Any]:
@@ -293,11 +296,16 @@ def propose(body: Any, file_text: Any) -> dict[str, Any]:
     actual = _actual(body)
     stations = _propose(line, exact_value(scenario, "target_cycle_min"))
     renumber(skill, None, len(stations))
-    return _answer(data, line, scenario, stations, None, skill, actual)
+    return _answer(data, line, scenario, stations, None, skill, actual)[0]
 
 
 def restation(body: Any, file_text: Any) -> dict[str, Any]:
     """The given stations worked out again, after one hand move when the request has one."""
+    return restation_timed(body, file_text)[0]
+
+
+def restation_timed(body: Any, file_text: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """restation's answer, and each station's exact times, people and crew, for the cost view (app/costing.py)."""
     body = _body(body, ("sequence", "scenario", "stations"))
     scenario = takt(body["scenario"])
     data = read_sequence(file_text(body["sequence"]["key"], body["sequence"]["version"]))

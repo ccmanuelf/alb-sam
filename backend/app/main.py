@@ -8,20 +8,40 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import balance_file, exports, front_door, samples
-from app.balance import BadRequest, MoveRefused, propose, restation
+from app import balance_file, costing, exports, front_door, samples
+from app.balance import BadRequest, MoveRefused, propose, restation, restation_timed
 from app.capacity import ActualRefused
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.staffing import SkillRefused
-from app.storage import Conflict, NotFound, Storage, _now
+from app.storage import Conflict, NotFound, StaleCard, Storage, _now
 from app.takt import Refused, takt
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 # The database file. ALB_SAM_DB moves it, as the browser tests do to start from an empty one.
 DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "alb-sam.db"
+# Demo mode (SPEC D1, S7): set ALB_SAM_DEMO=1 for the public demo. The cost view then shows placeholder rates, labelled
+# as placeholders on the page and in the exports, and a rate card is never kept; a real install starts with no card.
+DEMO_ENV = "ALB_SAM_DEMO"
+# Who sees and edits rates and costs (SPEC S7, D5, AC7): a PowerUser or an Admin.
+RATE_ROLES = frozenset({"poweruser", "admin"})
+NOT_RATES = "only a PowerUser or an Admin sees or edits rates and costs"
 
 
-def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None) -> FastAPI:
+def current_session() -> dict[str, str]:
+    """Who is using the app. Solo mode, the only mode so far: the app runs on its user's own machine, with no sign-in,
+    and that one user is Admin. Team mode, with the role from the account, comes later (ALB9, part 2)."""
+    return {"mode": "solo", "role": "admin"}
+
+
+def may_see_rates(session: dict[str, str]) -> bool:
+    """Whether this session may see or edit rates and costs: the one check every route that returns or accepts a rate
+    or a cost makes (the rate card, the cost view, the exports' cost lines), and where team mode's role check goes. In
+    solo mode its one user is Admin, so it may. That no other route returns a rate or a cost is checked by
+    tests/test_cost.py, test_no_other_route_returns_a_rate."""
+    return session["role"] in RATE_ROLES
+
+
+def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
     # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
     # app sees may leave the machine (SPEC › Where data goes).
@@ -29,6 +49,8 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
                   telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
                              "auto_configure": False})
     storage = Storage(db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
+    if demo is None:
+        demo = os.environ.get(DEMO_ENV) == "1"
 
     @app.exception_handler(SequenceFileError)
     def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
@@ -37,6 +59,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/session")
+    def session() -> dict[str, str]:
+        return current_session()
 
     @app.get("/api/sequences")
     def sequences() -> list[dict[str, Any]]:
@@ -173,13 +199,74 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
                              "demand_pieces": demand_pieces, "efficiency_pct": efficiency_pct,
                              "bundle_pieces": bundle_pieces, "packout_pieces": packout_pieces}}
         data = front_door.answer(body, stored)
+        # The cost lines go only to a session that may see rates (may_see_rates); for any other, they are left out.
+        priced = None
+        if may_see_rates(current_session()):
+            shown = data["balance"]
+            priced = cost_of({"sequence": data["sequence"], "scenario": body["scenario"],
+                              "stations": [station["op_ids"] for station in shown["stations"]],
+                              "skill": {"grades": shown["grades"], "operators": shown["operators"]}})
         # The key matched a loaded file, whose reader allows only a-z, 0-9 and "-" in it.
-        return Response(content=exports.export(kind, data, lang), media_type=exports.MEDIA[kind],
+        return Response(content=exports.export(kind, data, lang, priced), media_type=exports.MEDIA[kind],
                         headers={"content-disposition": f'attachment; filename="front-door-{key}-v{version}.{kind}"'})
 
     @app.exception_handler(balance_file.BalanceFileRefused)
     def balance_file_refused(_request: Any, exc: balance_file.BalanceFileRefused) -> JSONResponse:
         return JSONResponse(status_code=422, content={"balance_file_refused": exc.problems})
+
+    # The quote cost view (SPEC S7, D5; app/costing.py). Every route here returns or accepts a rate or a cost, so each
+    # checks may_see_rates first and refuses any other session.
+
+    def rates_only() -> None:
+        if not may_see_rates(current_session()):
+            raise HTTPException(status_code=403, detail=NOT_RATES)
+
+    def card() -> dict[str, Any] | None:
+        return costing.placeholder_card() if demo else storage.rate_card()
+
+    def cost_of(body: Any) -> dict[str, Any]:
+        balance, timed = restation_timed(body, stored)
+        return costing.cost(balance, timed, card())
+
+    @app.get("/api/rate-card")
+    def rate_card() -> dict[str, Any]:
+        # The latest rate card, or none yet; in demo mode, the placeholder card.
+        rates_only()
+        return {"card": card()}
+
+    @app.post("/api/rate-card")
+    async def save_rate_card(request: Request) -> JSONResponse:
+        # A changed card is kept as the next version (201); the same card as the latest keeps none (200). A card based
+        # on a version that is no longer the newest is refused (409), naming the newest, so it never undoes that save.
+        rates_only()
+        if demo:
+            raise HTTPException(status_code=403, detail="the public demo keeps no rate card: its rates are placeholders;"
+                                                        " run the app on your own machine to keep one")
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        try:
+            kept, new = storage.save_rate_card(costing.read_card(body))
+        except StaleCard as exc:
+            return JSONResponse(status_code=409, content={
+                "detail": f"the rate card was changed since this one was opened: version {exc.newest} is the newest;"
+                          " open it and save again",
+                "rate_card_stale": {"base_version": exc.base, "newest_version": exc.newest}})
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return JSONResponse(status_code=201 if new else 200, content={"card": kept})
+
+    @app.post("/api/cost")
+    async def cost(request: Request) -> dict[str, Any]:
+        # The cost view for the page's stations, operators and grades, worked out again with the rate card. Nothing
+        # is kept.
+        rates_only()
+        return cost_of(await balance_body(request))
+
+    @app.exception_handler(costing.RateCardRefused)
+    def rate_card_refused(_request: Any, exc: costing.RateCardRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"rate_card_refused": exc.problems})
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
