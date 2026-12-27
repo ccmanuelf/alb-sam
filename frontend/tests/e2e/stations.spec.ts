@@ -221,7 +221,11 @@ test('a changed scenario keeps the stations and flags them against the new targe
 
   // Efficiency 50%: the target line falls to 0.50 min; station 2 is now past it.
   await enter(page, [['Planned efficiency, % (line losses beyond PFD)', '50']])
-  await expect(balance.getByTestId('balance-flags').getByRole('listitem')).toHaveText(['Station 2 is at 0.6 min, past the target cycle line at 0.50 min by 0.1 min.'])
+  // S20 now takes longer than the target cycle on its own, so its station is flagged for that too.
+  await expect(balance.getByTestId('balance-flags').getByRole('listitem')).toHaveText([
+    'S20 alone takes 0.6 min, longer than the target cycle of 0.50 min, so it has station 2 to itself.',
+    'Station 2 is at 0.6 min, past the target cycle line at 0.50 min by 0.1 min.',
+  ])
   await expect(balance.getByTestId('station-total')).toHaveText(['Station 1: 0.41 min', 'Station 2: 0.6 min'])
 
   // While the scenario is refused, the stations wait for it.
