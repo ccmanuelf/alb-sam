@@ -9,7 +9,9 @@ changed, the line losses beyond the personal, fatigue and delay allowances) give
 target cycle line (takt × planned efficiency), on a chart that shades the band between them as planned losses, not
 spare time, with the math shown step by step. A scenario with no available time or no demand is refused before any
 division, naming the input, and a blank is never read as 0. Scenarios are not saved. Stations and the balance come
-next. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
+next.
+The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
+formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -81,5 +83,5 @@ eficiencia planeada (85% salvo que se cambie: las pérdidas de línea más allá
 por demoras) da el takt (tiempo disponible ÷ demanda) y la línea del ciclo objetivo (takt × eficiencia planeada), en una
 gráfica que sombrea la franja entre ambos como pérdidas planeadas, no tiempo de sobra, con el cálculo paso a paso. Un
 escenario sin tiempo disponible o sin demanda se rechaza antes de cualquier división, nombrando el dato, y un campo
-vacío nunca se toma como 0. Los escenarios no se guardan. Las estaciones y el balanceo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+vacío nunca se toma como 0. Los escenarios no se guardan. Las estaciones y el balanceo llegan después. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

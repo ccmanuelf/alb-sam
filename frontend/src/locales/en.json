@@ -146,5 +146,71 @@
       "targetStep": "Target cycle line",
       "pfdNote": "Planned efficiency is kept apart from the personal, fatigue and machine-delay (PFD) allowances. Those are already inside each step's SAM, applied once as × (1 + allowance), so they are not applied here and no loss is counted twice. Takt itself carries no efficiency."
     }
+  },
+  "guide": {
+    "open": "Guide",
+    "heading": "User Guide",
+    "lead": "What each part of ALB-SAM does and, where it calculates, the formula and worked examples you can check by hand. The guide is static help: it sends and saves nothing.",
+    "back": "Back to the app",
+    "example": "Worked example {n}",
+    "given": "Given",
+    "result": "Result",
+    "source": "Source",
+    "formulas": "Formulas",
+    "sections": {
+      "load": {
+        "title": "Loading a sequence file",
+        "body": {
+          "what": "ALB-SAM loads a saved sequence version: the Sequence builder's file, format version 1. The reader checks: UTF-8 JSON, at most 5 MB; only the format's fields, each with its type; no stored allowed minutes (a reader works them out from the basic minutes and settings); no repeated step id or phase; each predecessor in the file, not the step itself; no predecessor loop.",
+          "refused": "A refused file is not kept. You see one line per problem, a step's problem starting with its id, so you can fix it in the Sequence builder.",
+          "messages": "These lines, in English, come from the reader shared with the Sequence builder.",
+          "kept": "ALB-SAM never edits a sequence: it keeps the file as loaded, read only, and refuses the same version reloaded with different content. Files stay in a database where ALB-SAM runs (backend/data/alb-sam.db unless ALB_SAM_DB names another); the features built so far send nothing off this machine."
+        },
+        "examples": {
+          "unknownPredecessor": {
+            "given": "The shared example file format/examples/invalid/unknown-predecessor.json, whose step S20 lists a predecessor S99 that the file does not hold",
+            "result": "S20: predecessor S99 is not in this file",
+            "source": "The shared example files that the Sequence builder and ALB-SAM both test against (SPEC, AC1)"
+          }
+        }
+      },
+      "takt": {
+        "title": "Takt and the target cycle line",
+        "body": {
+          "inputs": "Breaks are the regular ones. Planned efficiency is line losses beyond PFD, 85% by default.",
+          "rounding": "Each result is carried rounded as shown, minutes to 2 decimals.",
+          "pfd": "Takt carries no efficiency. PFD allowances (personal, fatigue, machine delay) are already in each step's SAM, and planned efficiency counts only losses beyond them, never as ÷ 0.85: no loss counts twice. People will be sized to the target line once stations and the balance arrive; the shaded band to takt is planned losses, not spare time.",
+          "refused": "Inputs are checked before any division. Refused, naming the input: blank (never read as 0) or not a number; breaks or downtime below 0; shift or demand 0 or less; efficiency 0 or less, or over 100; no available time; an input or takt too large to keep two decimals; takt or target cycle too small to show at two decimals. Scenarios are not saved."
+        },
+        "formulas": {
+          "available": "Available time, min = (((Shift, min) − (Breaks, min)) − (Planned downtime, min))",
+          "takt": "Takt, min = ((Available time, min) ÷ (Demand, pieces))",
+          "efficiency": "Planned efficiency, as a decimal = ((Planned efficiency, %) ÷ (100))",
+          "target": "Target cycle, min = ((Takt, min) × (Planned efficiency, as a decimal))"
+        },
+        "examples": {
+          "breaks": {
+            "given": "Shift 480 min, breaks 40 min, planned downtime 0 min, demand 85 pieces, planned efficiency 85%",
+            "result": "available time 440 min; takt 5.18 min",
+            "source": "Roser, “How to determine Takt Times”, AllAboutLean, https://www.allaboutlean.com/takt-times/, retrieved 2026-12-10: takt is available time ÷ demand, regular breaks left out"
+          },
+          "lexicon": {
+            "given": "Shift 480 min, breaks 0 min, planned downtime 0 min, demand 240 pieces, planned efficiency 85%",
+            "result": "takt 2.00 min",
+            "source": "Lean Enterprise Institute, Lean Lexicon, “Takt Time”, https://www.lean.org/lexicon-terms/takt-time/, retrieved 2026-12-10"
+          },
+          "target": {
+            "given": "Shift 60 min, breaks 0 min, planned downtime 0 min, demand 60 pieces, planned efficiency 80%",
+            "result": "takt 1.00 min (60 s); target cycle 0.80 min (48 s)",
+            "source": "Roser, “Line Balancing Part 3 – OEE Caveats”, AllAboutLean, https://www.allaboutlean.com/line-balancing-3/, retrieved 2026-12-10: target cycle = takt × efficiency"
+          },
+          "noDemand": {
+            "given": "Shift 480 min, breaks 40 min, planned downtime 0 min, demand 0 pieces, planned efficiency 85%",
+            "result": "refused before any division, naming demand",
+            "source": "This app's SPEC, scenario S9"
+          }
+        }
+      }
+    }
   }
 }
