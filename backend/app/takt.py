@@ -19,10 +19,14 @@ already inside each step's SAM, so none of them is applied here, and the efficie
 Every input is checked before anything is divided. A blank (missing or null) is refused as blank, never read as 0.
 Each problem names its input, as a code the page words in the interface language.
 
-Each result is rounded to the decimals the page shows it with, and the next step uses that rounded value, so the
-math view's chain can be redone by hand and lands on the same numbers (the web starter's convention,
-frontend/src/lib/formula.ts). Minutes are shown with 2 decimals, as SPEC.md's known-answer table gives them. Rounding
-is half up on the float's exact value, the rule JavaScript's toFixed follows for a positive number.
+Each result is worked out exact first, as fractions from the inputs as written ("exact": "102/125" for 0.816), and
+every calculation after this one uses those (exact_value): the stations, the target-line flags, staffing, machines and
+capacity. Each shown figure is then that exact value rounded to the decimals the page shows it with, half up, never a
+figure worked from another rounded figure (the owner's display rule: shown figures 2 decimals, half up, from the exact
+value). Minutes are shown with 2 decimals, as SPEC.md's known-answer table gives them. With 480 min at 85% and a
+demand of 500, the target is 0.816 min, shown as 0.82; a station of 0.818 min is past the line. At a demand of 534,
+takt 0.898876... is shown 0.90 and the target 0.764044... is shown 0.76, though 0.90 × 0.85 is 0.765: a chain redone
+by hand from the shown figures can differ in its last place.
 
 A figure is only worked with while it can keep its decimals: an input, or takt, at or over LARGEST is refused as too
 large, naming it, as is a takt the division cannot hold at all (past the largest float). A number too long to be a
@@ -30,10 +34,11 @@ float, such as a 400-digit integer, counts as too large, not as "not a number": 
 """
 
 import math
-from decimal import ROUND_HALF_UP, Decimal, localcontext
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
-# The decimals each result is shown, and so carried, with.
+# The decimals each result is shown with; the exact results go out beside them (takt(), "exact").
 DECIMALS = {"available_min": 2, "takt_min": 2, "efficiency": 4, "target_cycle_min": 2, "pitch_min": 2}
 
 # The inputs, in the order the page shows them.
@@ -60,12 +65,28 @@ class Refused(ValueError):
         self.problems = problems
 
 
-def _round(value: float, decimals: int) -> float:
-    # In a context of its own, wide enough for the rounded value of any finite float (at most 309 digits before the
-    # point, then the decimals), so quantizing never runs out of precision the way the default 28 digits do.
-    with localcontext() as context:
-        context.prec = 400
-        return float(Decimal(value).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP))
+def _shown(value: Fraction, decimals: int) -> Fraction:
+    """An exact value rounded to `decimals` places, half up (away from 0 on a tie, as ROUND_HALF_UP and the page's
+    toFixed round), still exact."""
+    scale = 10 ** decimals
+    whole = math.floor(abs(value) * scale + Fraction(1, 2))
+    return Fraction(whole if value >= 0 else -whole, scale)
+
+
+def _round(value: Fraction, decimals: int) -> float:
+    """An exact value as shown: _shown, read as the float nearest that decimal. Only for a value under LARGEST."""
+    return float(_shown(value, decimals))
+
+
+def _exact(value: float) -> Fraction:
+    # A checked input as the decimal it was written as: a float's repr is the shortest text that reads back as it.
+    return Fraction(Decimal(repr(value)))
+
+
+def exact_value(scenario: dict[str, Any], name: str) -> Fraction:
+    """One of a scenario's results (available_min, takt_min, efficiency, target_cycle_min) exact, as takt() worked it
+    out: the value every calculation uses. The rounded figure beside it is for display only."""
+    return Fraction(scenario["exact"][name])
 
 
 def _number(value: Any) -> float | None:
@@ -124,7 +145,7 @@ def _check(body: Any) -> dict[str, Any]:
         else:
             values[name] = int(number)
     if all(name in values for name in ("shift_min", "breaks_min", "downtime_min")):
-        available = _round(values["shift_min"] - values["breaks_min"] - values["downtime_min"],
+        available = _round(_exact(values["shift_min"]) - _exact(values["breaks_min"]) - _exact(values["downtime_min"]),
                            DECIMALS["available_min"])
         if available <= 0:
             problems.append({"input": "available_min", "reason": "not_positive", "value": available})
@@ -135,25 +156,30 @@ def _check(body: Any) -> dict[str, Any]:
 
 def takt(body: Any) -> dict[str, Any]:
     """The scenario's available time, takt, target cycle and pitch (None with no pack-out quantity), in minutes, with
-    the inputs they came from, the bundle size among them."""
+    the inputs they came from, the bundle size among them, each rounded for display and, under "exact", exact."""
     inputs = _check(body)
-    available = _round(inputs["shift_min"] - inputs["breaks_min"] - inputs["downtime_min"], DECIMALS["available_min"])
+    # Exact first: what the stations, flags, staffing and capacity work with (exact_value). Every shown figure below is
+    # one of these rounded, never one worked from another rounded figure.
+    available_exact = _exact(inputs["shift_min"]) - _exact(inputs["breaks_min"]) - _exact(inputs["downtime_min"])
+    efficiency_exact = _exact(inputs["efficiency_pct"]) / 100
+    takt_exact = available_exact / _exact(inputs["demand_pieces"])
+    target_exact = takt_exact * efficiency_exact
     # Every input is under LARGEST, so the available time is too; a tiny demand can still make takt too large to keep
-    # its decimals, or too large for a float at all. Refused, naming takt, before it is rounded or carried.
-    quotient = available / inputs["demand_pieces"]
-    if not math.isfinite(quotient) or _round(quotient, DECIMALS["takt_min"]) >= LARGEST:
+    # its decimals, or too large for a float at all. Refused, naming takt, before it is read as a float.
+    if _shown(takt_exact, DECIMALS["takt_min"]) >= LARGEST:
         raise Refused([{"input": "takt_min", "reason": "too_large", "limit": LARGEST}])
-    takt_min = _round(quotient, DECIMALS["takt_min"])
-    efficiency = _round(inputs["efficiency_pct"] / 100, DECIMALS["efficiency"])
-    target = _round(takt_min * efficiency, DECIMALS["target_cycle_min"])
-    # A result under half the last decimal would show, and be carried, as 0: refused rather than shown as 0 min.
+    available = _round(available_exact, DECIMALS["available_min"])
+    takt_min = _round(takt_exact, DECIMALS["takt_min"])
+    efficiency = _round(efficiency_exact, DECIMALS["efficiency"])
+    target = _round(target_exact, DECIMALS["target_cycle_min"])
+    # A result under half the last decimal would show as 0: refused rather than shown as 0 min.
     small = [{"input": name, "reason": "too_small"}
              for name, value in (("takt_min", takt_min), ("target_cycle_min", target)) if value <= 0]
     if small:
         raise Refused(small[:1])
     pitch = None
     if "packout_pieces" in inputs:
-        pitch = _round(takt_min * inputs["packout_pieces"], DECIMALS["pitch_min"])
+        pitch = _round(takt_exact * inputs["packout_pieces"], DECIMALS["pitch_min"])
         if pitch >= LARGEST:
             raise Refused([{"input": "pitch_min", "reason": "too_large", "limit": LARGEST}])
     inputs.setdefault("packout_pieces", None)
@@ -165,4 +191,6 @@ def takt(body: Any) -> dict[str, Any]:
         "target_cycle_min": target,
         "pitch_min": pitch,
         "decimals": DECIMALS,
+        "exact": {"available_min": str(available_exact), "takt_min": str(takt_exact),
+                  "efficiency": str(efficiency_exact), "target_cycle_min": str(target_exact)},
     }

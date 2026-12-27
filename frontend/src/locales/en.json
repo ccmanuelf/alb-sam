@@ -418,6 +418,28 @@
     "source": "Source",
     "formulas": "Formulas",
     "sections": {
+      "frontDoor": {
+        "title": "The front door: can my line make it today?",
+        "body": {
+          "what": "For a released sequence: can the line make today's demand with the people present? Pick it, type the demand and the people. The shift starts at 480 min, no breaks or planned downtime, 85% planned efficiency; Change the shift opens it.",
+          "how": "It uses the stations screen's work: stations proposed by ranked positional weight against the target line, one operator each; a station past the line gets parallel operators, cycle ÷ target cycle, rounded up. Their people are the people needed. Yes needs them present and the slowest station's forecast covering the demand; otherwise no, with the people and pieces short. With fewer present than needed, the pieces short are their line target's; otherwise, the forecast's.",
+          "target": "The line target counts everyone present busy all the time: a target, not the output. With no released sequence, two sample t-shirts load in one tap. Exports: CSV, XLSX, PDF, balance file. Nothing is saved."
+        },
+        "formulas": {
+          "full": "Line target at 100%, pieces per shift = ((((60) × (People present)) ÷ (Labour content per piece, min)) × ((Available time, min) ÷ (60)))",
+          "target": "Line target, pieces per shift = ((Line target at 100%) × (Planned efficiency, as a decimal))",
+          "gap": "Pieces short (the headline), fewer present than needed = ((Demand, pieces) − (Line target, pieces per shift))",
+          "gapBalance": "Pieces short (the headline), enough present = ((Demand, pieces) − (Forecast per shift))",
+          "parallel": "Parallel operators at a station past the line = round up of ((Station cycle, one operator, min) ÷ (Target cycle, min))"
+        },
+        "examples": {
+          "tshirt": {
+            "given": "Basic t-shirt (sample), 6.840 SAM per piece; people present 12; shift 480 min, breaks 0 min, planned downtime 0 min, demand 800 pieces, planned efficiency 85%",
+            "result": "line target 715.79 pieces per shift (842.10 at 100%), 84.21 short of the demand (the headline gap: 12 present, fewer than needed); proposed balance 18 people needed, forecast 801.57, 0 short; answer no, 6 people short",
+            "source": "SPEC known answer: SAM from Rahman, Baten, Hoque and Mahmud (2023), International Journal of Industrial Management 17(3); target = operators × working hours × 60 × efficiency ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), pp. 149-150"
+          }
+        }
+      },
       "load": {
         "title": "Loading a sequence file",
         "body": {
@@ -438,8 +460,8 @@
         "title": "Takt and the target cycle line",
         "body": {
           "inputs": "Breaks are the regular ones. Planned efficiency is line losses beyond PFD, 85% by default.",
-          "rounding": "Each result is carried rounded as shown, minutes to 2 decimals.",
-          "pfd": "Takt carries no efficiency. PFD allowances (personal, fatigue, machine delay) are already in each step's SAM, and planned efficiency counts only losses beyond them, never as ÷ 0.85: no loss counts twice. Stations are balanced against the target line; the shaded band to takt is planned losses, not spare time.",
+          "rounding": "Results show rounded half up from exact values, minutes to 2 decimals, so the math view redone by hand can differ in the last place; stations use the exact target.",
+          "pfd": "Takt carries no efficiency. PFD allowances (personal, fatigue, machine delay) are already in each step's SAM, and planned efficiency counts only losses beyond them, never as ÷ 0.85: no loss counts twice. The shaded band to takt is planned losses, not spare time.",
           "refused": "Inputs are checked before any division. Refused, naming the input: blank (never read as 0) or not a number; breaks or downtime below 0; shift or demand 0 or less; efficiency 0 or less, or over 100; no available time; an input or takt too large to keep two decimals; takt or target cycle too small to show at two decimals. Scenarios are not saved."
         },
         "formulas": {
@@ -712,6 +734,65 @@
       "schema": "{field}: not as the balance file's format sets it.",
       "sequence_not_loaded": "It balances {key} version {version}, which is not loaded: load that sequence version first.",
       "other_sequence": "It balances {key} version {version}, not {openKey} version {openVersion}, the one this balance is for."
+    }
+  },
+  "frontDoor": {
+    "heading": "Can my line make it today?",
+    "lead": "Pick a released sequence, type today's demand and the people present, and get a yes or no with the gap. The shift starts at 480 min, with no breaks or planned downtime, at 85% planned efficiency.",
+    "toEngineer": "Sequences and balance",
+    "back": "Front door",
+    "none": "No released sequence is loaded yet. Load one on the Sequences and balance screen, or load the two sample t-shirts.",
+    "loadSamples": "Load the sample t-shirts",
+    "samplesHelp": "Two released t-shirt sequences, from published studies, made by the Sequence builder.",
+    "sequence": "Released sequence",
+    "pick": "Pick a sequence",
+    "option": "{name} · version {n}",
+    "demand": "Demand today, pieces",
+    "people": "People present",
+    "shiftSummary": "Shift {shift} min, breaks {breaks} min, planned downtime {downtime} min, planned efficiency {efficiency}%.",
+    "changeShift": "Change the shift",
+    "ask": "Answer",
+    "refused": "The question could not be answered:",
+    "problem": {
+      "blank": "People present: enter a whole number. A blank is not read as 0.",
+      "not_a_number": "People present: not a number.",
+      "not_positive": "People present: must be 1 or more.",
+      "not_whole": "People present: must be a whole number of people.",
+      "too_large": "People present: must be at most {limit}."
+    },
+    "answerLabel": "Can the line make {n} pieces today with {p} people?",
+    "verdict": {
+      "yes": "Yes",
+      "no": "No"
+    },
+    "noRule": "No rule applies",
+    "noRuleHelp": "The sequence's steps have no minutes, so there is no output and no line target to compare.",
+    "empty": "Pick a sequence, type the demand and the people present.",
+    "second": {
+      "yes": "{needed} people needed, and the proposed balance covers the demand.",
+      "presentShort": "The {present} people present can make {pieces} pieces a shift by the line target, {gap} short of {demand}. People short: {short}.",
+      "presentCovers": "The {present} people present can make {pieces} pieces a shift by the line target, enough for {demand}. People short: {short}.",
+      "balanceShort": "The proposed balance's {needed} people make {pieces} pieces a shift by its forecast, {gap} short of {demand}. People short: {short}.",
+      "balanceCovers": "The proposed balance's {needed} people make {pieces} pieces a shift by its forecast, enough for {demand}. People short: {short}."
+    },
+    "line": {
+      "peopleShort": "People: the proposed balance needs {needed}; {present} are present, {short} short.",
+      "peopleEnough": "People: the proposed balance needs {needed}; {present} are present, enough.",
+      "forecastShort": "Pieces: the proposed balance's forecast is {forecast} a shift, {gap} short of {demand}; its slowest station, station {n}, takes {cycle} min a piece.",
+      "forecastCovers": "Pieces: the proposed balance's forecast is {forecast} a shift, enough for {demand}; its slowest station, station {n}, takes {cycle} min a piece.",
+      "targetShort": "Line target of the {people} people present: {target} a shift ({full} at 100%), {gap} short of {demand}.",
+      "targetCovers": "Line target of the {people} people present: {target} a shift ({full} at 100%), enough for {demand}."
+    },
+    "method": "The proposed balance has one operator at each station, proposed by ranked positional weight against the target line, as on the stations screen; a station past the line gets parallel operators, enough to bring it under. The line target counts every person busy all the time, so it is a target, not the output. A hand move on the Sequences and balance screen may do better.",
+    "chartKey": "Each bar is a station of the proposed balance, its steps stacked; a red bar is past the target line. Dashed line: takt; solid line: target cycle.",
+    "exportHeading": "Export this answer",
+    "exportGroup": "Exports of this answer",
+    "exportNamed": "Export this answer as {kind}",
+    "kind": {
+      "csv": "CSV",
+      "xlsx": "XLSX",
+      "pdf": "PDF",
+      "json": "Balance file (JSON)"
     }
   }
 }

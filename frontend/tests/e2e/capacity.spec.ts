@@ -33,7 +33,7 @@ async function enter(page: Page, values: [label: string, value: string][]) {
 }
 
 test('K-14: output from the slowest station, the forecast flagged below the demand, and an actual result', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await open(page, 'k-14.json', line('k-14-e2e'))
   await enter(page, [['Shift, min', '576'], ['Breaks, min', '0'], ['Planned downtime, min', '0'], ['Demand, pieces', '1588'], ['Planned efficiency, % (line losses beyond PFD)', '80']])
   const balance = page.getByTestId('balance')
@@ -87,7 +87,7 @@ test.describe('at phone width', () => {
     const data = JSON.parse(line('k-22-e2e').toString())
     data.operations = [{ ...data.operations[0], basic_time_min: 0.34 }]
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#sequences')
     await open(page, 'k-22.json', Buffer.from(JSON.stringify(data)))
     await enter(page, [['Turno, min', '60'], ['Descansos, min', '0'], ['Paro planeado, min', '0'], ['Demanda, piezas', '190'], ['Eficiencia planeada, % (pérdidas de línea más allá de PFD)', '100']])
     await page.getByTestId('balance').getByRole('button', { name: 'Proponer estaciones' }).click()

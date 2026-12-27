@@ -56,13 +56,26 @@ def test_takt_1_00_min_at_80_percent_gives_target_0_80_min(server: tuple[str, in
     assert body["target_cycle_min"] == 0.8
 
 
+def test_the_results_also_go_out_exact_and_the_shown_ones_are_for_display(server: tuple[str, int]) -> None:
+    # 480 min at 85%, 500 a shift: takt 0.96, target 0.816 min exact, shown 0.82 (2 decimals, half up).
+    status, body = scenario(server, breaks_min=0, demand_pieces=500)
+    assert status == 200
+    assert (body["takt_min"], body["target_cycle_min"]) == (0.96, 0.82)
+    assert body["exact"] == {"available_min": "480", "takt_min": "24/25", "efficiency": "17/20",
+                             "target_cycle_min": "102/125"}
+    # 534 a shift: takt 0.898876..., shown 0.90; the target 0.764044... exact, shown 0.76, rounded from the exact
+    # value, never from the shown 0.90 × 0.85 = 0.765 (the owner's display rule).
+    _, body = scenario(server, breaks_min=0, demand_pieces=534)
+    assert (body["takt_min"], body["target_cycle_min"], body["exact"]["target_cycle_min"]) == (0.9, 0.76, "68/89")
+
+
 def test_takt_is_pure_and_the_target_line_is_takt_times_efficiency(server: tuple[str, int]) -> None:
     # The efficiency moves the target line only: takt stays available time ÷ demand (SPEC S2, D3).
     _, at_85 = scenario(server)
     _, at_100 = scenario(server, efficiency_pct=100)
     assert at_85["takt_min"] == at_100["takt_min"] == 5.18
     assert at_100["target_cycle_min"] == 5.18
-    assert at_85["target_cycle_min"] == 4.4  # (5.18) × (0.85) = 4.403, shown as 4.40
+    assert at_85["target_cycle_min"] == 4.4  # (88/17) × (0.85) = 4.4 exactly, shown as 4.40
 
 
 def test_planned_downtime_comes_off_the_shift_too(server: tuple[str, int]) -> None:
@@ -72,8 +85,8 @@ def test_planned_downtime_comes_off_the_shift_too(server: tuple[str, int]) -> No
     assert body["takt_min"] == 4.94  # (420) ÷ (85) = 4.941...
 
 
-def test_each_result_carries_the_rounded_value_the_next_step_uses(server: tuple[str, int]) -> None:
-    # 100 ÷ 3 = 33.333... is shown and carried as 33.33, and the target is (33.33) × (0.85) = 28.3305, shown 28.33.
+def test_each_shown_result_is_rounded_from_its_exact_value(server: tuple[str, int]) -> None:
+    # 100 ÷ 3 = 33.333... is shown 33.33, and the target, (100/3) × (0.85) = 28.333..., shown 28.33.
     _, body = scenario(server, shift_min=100, breaks_min=0, demand_pieces=3)
     assert body["takt_min"] == 33.33
     assert body["target_cycle_min"] == 28.33
@@ -81,6 +94,13 @@ def test_each_result_carries_the_rounded_value_the_next_step_uses(server: tuple[
     # Half up, as the page's toFixed rounds: 0.125 exactly is shown as 0.13.
     _, body = scenario(server, shift_min=1, breaks_min=0, demand_pieces=8, efficiency_pct=100)
     assert body["takt_min"] == 0.13
+    # Pitch from the exact takt too: (440/85) × 3 = 15.529..., shown 15.53, not (5.18) × 3 = 15.54.
+    _, body = scenario(server, packout_pieces=3)
+    assert body["pitch_min"] == 15.53
+    # Available time from the inputs as written: 480.015 − 0 − 0 is shown 480.02 (half up), though the float
+    # 480.015 is 480.01499999...
+    _, body = scenario(server, shift_min=480.015, breaks_min=0)
+    assert (body["available_min"], body["exact"]["available_min"]) == (480.02, "96003/200")
 
 
 def test_the_answer_echoes_the_inputs_it_used(server: tuple[str, int]) -> None:

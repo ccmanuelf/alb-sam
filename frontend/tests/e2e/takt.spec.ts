@@ -29,7 +29,7 @@ const shift480 = (demand: string): [string, string][] => [
 ]
 
 test('shift 480, break 40, downtime 0, demand 85 gives takt 5.18 and a labelled target line at 85%', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   const answer = page.getByTestId('takt').getByTestId('answer-card')
   await expect(answer.getByTestId('answer-empty')).toHaveText('Enter the shift, breaks, planned downtime and demand to see takt.')
@@ -68,7 +68,7 @@ test('shift 480, break 40, downtime 0, demand 85 gives takt 5.18 and a labelled 
 
 test('shift 480, breaks 0, downtime 0, demand 240 gives takt 2.00', async ({ page }) => {
   // SPEC known answer: 480 min, demand 240, takt 2.00 min, exact (Lean Enterprise Institute, Lean Lexicon, "Takt Time").
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, [['Shift, min', '480'], ['Breaks, min', '0'], ['Planned downtime, min', '0'], ['Demand, pieces', '240']])
   const answer = page.getByTestId('takt').getByTestId('answer-card')
@@ -78,7 +78,7 @@ test('shift 480, breaks 0, downtime 0, demand 240 gives takt 2.00', async ({ pag
 })
 
 test('the efficiency shown is the one the backend used, not the typed value', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, shift480('85'))
   await page.getByTestId('takt-form').getByLabel('Planned efficiency, % (line losses beyond PFD)', { exact: true }).fill('85.555')
@@ -89,7 +89,7 @@ test('the efficiency shown is the one the backend used, not the typed value', as
 })
 
 test('opening another sequence starts its scenario fresh', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, shift480('85'))
   await expect(page.getByTestId('takt').getByTestId('answer-value')).toHaveText('5.18')
@@ -101,7 +101,7 @@ test('opening another sequence starts its scenario fresh', async ({ page }) => {
 })
 
 test('a figure too large to keep its decimals is refused naming the input, not answered with an error', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, [['Shift, min', '1e30'], ['Breaks, min', '40'], ['Planned downtime, min', '0'], ['Demand, pieces', '85']])
   await expect(page.getByTestId('takt-refusal').getByRole('listitem')).toHaveText(['Shift, min: must be under 10,000,000,000,000, because a larger figure cannot keep its two decimals.'])
@@ -111,7 +111,7 @@ test('a figure too large to keep its decimals is refused naming the input, not a
 })
 
 test('a changed efficiency moves the target line only, and takt stays pure', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, [['Shift, min', '60'], ['Breaks, min', '0'], ['Planned downtime, min', '0'], ['Demand, pieces', '60']])
   await page.getByTestId('takt-form').getByLabel('Planned efficiency, % (line losses beyond PFD)', { exact: true }).fill('80')
@@ -122,7 +122,7 @@ test('a changed efficiency moves the target line only, and takt stays pure', asy
 })
 
 test('demand 0 is refused before any division, naming the input, and nothing is shown for it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, shift480('85'))
   await expect(page.getByTestId('takt').getByTestId('answer-value')).toHaveText('5.18')
@@ -136,7 +136,7 @@ test('demand 0 is refused before any division, naming the input, and nothing is 
 })
 
 test('a blank is refused as blank, never read as 0, and breaks that take the whole shift are refused', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await openExample(page)
   await enter(page, [['Shift, min', '480'], ['Breaks, min', '40'], ['Demand, pieces', '85']])
   await expect(page.getByTestId('takt-refusal').getByRole('listitem')).toHaveText(['Planned downtime, min: enter a number. A blank is not read as 0.'])
@@ -151,7 +151,7 @@ test.describe('at phone width', () => {
 
   test('the takt screen reads in Spanish and does not scroll sideways, with the answer and with a refusal', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#sequences')
     await openExample(page, 'product-2-v1-shared-predecessor.json')
     await expect(page.getByRole('heading', { name: 'Takt y línea objetivo' })).toBeVisible()
     await expect(page.getByTestId('takt-form').getByLabel('Eficiencia planeada, % (pérdidas de línea más allá de PFD)', { exact: true })).toHaveValue('85')

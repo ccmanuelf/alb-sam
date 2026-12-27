@@ -49,6 +49,7 @@ const balance: Balance = {
     target_cycle_min: 0.29,
     pitch_min: null,
     decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2, pitch_min: 2 },
+    exact: { available_min: '576', takt_min: '144/397', efficiency: '4/5', target_cycle_min: '576/1985' },
   },
   settings: { personal_fatigue_percent: 0, machine_delay_percent: 0 },
   steps: [

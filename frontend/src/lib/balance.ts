@@ -21,6 +21,12 @@ export function allowed(text: string, locale: string): string {
   return text.replace('.', decimalMark(locale))
 }
 
+/** An exact fraction from the backend ("102/125", "480") as a number, for drawing. */
+export function fractionValue(text: string): number {
+  const [numerator, denominator = '1'] = text.split('/')
+  return Number(numerator) / Number(denominator)
+}
+
 /** One plain line for each flag: a station past the target line, or a step longer than the target cycle, alone or not. */
 export function flagText(flag: BalanceFlag, balance: Balance, t: Translate, locale: string): string {
   const target = minutes(balance.takt.target_cycle_min, locale)
@@ -68,7 +74,8 @@ export function stackedChart(balance: Balance, t: Translate, locale: string, sel
     badIndexes: balance.stations.flatMap((station, index) => (station.over_target ? [index] : [])),
     lines: [
       { label: t('takt.chart.takt', { value: takt }), value: balance.takt.takt_min, style: 'dashed' as const, labelSide: 'above' as const },
-      { label: t('takt.chart.target', { value: target }), value: balance.takt.target_cycle_min, style: 'solid' as const, labelSide: 'below' as const },
+      // Drawn at the exact target the stations are flagged against, so a flagged bar is never drawn under the line.
+      { label: t('takt.chart.target', { value: target }), value: fractionValue(balance.takt.exact.target_cycle_min), style: 'solid' as const, labelSide: 'below' as const },
     ],
     ariaLabel: t('balance.chart.aria', { count: balance.stations.length, takt, target }),
   }

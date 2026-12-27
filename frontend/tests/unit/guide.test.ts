@@ -43,7 +43,7 @@ afterEach(() => {
 describe('the user guide', () => {
   it('has the same sections, paragraphs, formulas and examples in English and Spanish', () => {
     expect(shape(es.guide as Guide)).toEqual(shape(en.guide))
-    expect(GUIDE.map(section => section.key)).toEqual(['load', 'takt', 'stations', 'skill', 'capacity', 'bundles', 'models', 'file'])
+    expect(GUIDE.map(section => section.key)).toEqual(['frontDoor', 'load', 'takt', 'stations', 'skill', 'capacity', 'bundles', 'models', 'file'])
     for (const section of shape(en.guide)) {
       expect(section.body.length).toBeGreaterThan(0)
       for (const fields of Object.values(section.examples))
@@ -73,7 +73,7 @@ describe('the user guide', () => {
       )
       const takt = messages.guide.sections.takt
       expect([...host.querySelectorAll('[data-testid="example-result"]')].map(dd => dd.textContent)).toEqual(
-        [...Object.values(messages.guide.sections.load.examples), ...Object.values(takt.examples), ...Object.values(messages.guide.sections.stations.examples), ...Object.values(messages.guide.sections.skill.examples), ...Object.values(messages.guide.sections.capacity.examples), ...Object.values(messages.guide.sections.bundles.examples), ...Object.values(messages.guide.sections.models.examples), ...Object.values(messages.guide.sections.file.examples)].map(example => example.result),
+        [...Object.values(messages.guide.sections.frontDoor.examples), ...Object.values(messages.guide.sections.load.examples), ...Object.values(takt.examples), ...Object.values(messages.guide.sections.stations.examples), ...Object.values(messages.guide.sections.skill.examples), ...Object.values(messages.guide.sections.capacity.examples), ...Object.values(messages.guide.sections.bundles.examples), ...Object.values(messages.guide.sections.models.examples), ...Object.values(messages.guide.sections.file.examples)].map(example => example.result),
       )
       expect(host.querySelector('#guide-heading')?.textContent).toBe(messages.guide.heading)
       app.unmount()
@@ -89,6 +89,7 @@ describe('the user guide', () => {
       target_cycle_min: 4.4,
       pitch_min: null,
       decimals: { available_min: 2, takt_min: 2, efficiency: 4, target_cycle_min: 2, pitch_min: 2 },
+      exact: { available_min: '440', takt_min: '88/17', efficiency: '17/20', target_cycle_min: '22/5' },
     }
     for (const [locale, messages] of [['en', en], ['es', es]] as const) {
       const t = (key: string, values?: Record<string, unknown>) => i18n.global.t(key, values ?? {}, { locale })

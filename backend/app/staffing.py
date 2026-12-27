@@ -60,6 +60,7 @@ from typing import Any
 
 from app.allowances import exact, exact_arithmetic
 from app.allowances import text as exact_text
+from app.takt import exact_value
 
 # The built-in grade list (SPEC D6), editable on the page.
 DEFAULT_GRADES = [{"name": "A", "pct": 100}, {"name": "B", "pct": 60}, {"name": "C", "pct": 40}]
@@ -320,8 +321,8 @@ def staff(skill: Skill, stations: list[list[int]], operations: list[dict[str, An
         station["waiting_min_value"] = float(slowest - cycle)
 
     demand = Fraction(exact(scenario["inputs"]["demand_pieces"]))
-    available = Fraction(exact(scenario["available_min"]))
-    efficiency = Fraction(exact(scenario["efficiency"]))
+    available = exact_value(scenario, "available_min")
+    efficiency = exact_value(scenario, "efficiency")
     machines: dict[str, dict[str, Any]] = {}
     for i in steps:
         tool = operations[i].get("machine_tool")

@@ -1,7 +1,27 @@
 # ALB-SAM
 
 Line balancing and capacity from an operation sequence: takt, stations, people, machines and output.
-The app is being built in pieces, in the order the build plan sets. So far: the reader for the shared sequence file,
+The app is being built in pieces, in the order the build plan sets. Its first screen, the front door, asks "Can my line
+make N pieces today with these people?": pick a released sequence, type the demand and the people present, and the
+shift starts at 480 min with no breaks or planned downtime at 85% planned efficiency (the SPEC's known answer for the
+basic t-shirt sample, and its default efficiency), one tap away to change. The answer comes from the same functions as
+the screens below, with no arithmetic of its own: the stations proposed for that demand, one operator at 100% at each,
+and at each station past the exact target line ceil(cycle ÷ target cycle) parallel operators (the rule is one function,
+`parallel_operators` in `backend/app/front_door.py`); their people are the people needed; the answer is yes when the
+people present reach them and that balance's forecast,
+from its slowest station, covers the demand, otherwise no, with the people short and the pieces short for the people
+the line has: with fewer present than needed, demand less the line target of those present; with enough, demand less
+the forecast (the page and the exports say which). Beside it stands the line target of the people present, Islam et al.'s target, (60 × people ÷ labour content
+per piece) × available hours × planned efficiency, which counts every person busy all the time, so it is a target and
+not the output: 12 people on the basic t-shirt sample over 480 min at 85% give 715.79 pieces, 842.10 at 100% (SPEC,
+known answers, 715.8 and 842.1 ± 0.1). The proposed balance's stacked chart is shown under it. With no released
+sequence it says so and loads the two sample t-shirts in one tap: the Sequence builder's two samples, exported from that
+app and kept byte for byte in `backend/app/sample-files/`, whose `SOURCES.md` names the commit and the two studies
+(6.840 and 16.08 SMV per piece). The answer exports as CSV, XLSX and PDF, in English or Spanish, every figure the
+route's own text, and as the balance file (JSON) of its proposed balance; text a spreadsheet would read as a formula
+stays text, and a character the PDF's fonts (Source Sans 3, SIL Open Font License 1.1, `backend/app/fonts/`) lack is
+drawn as "?" with a line saying so. The engineer screens, below, are one tap away (the address `#sequences`). Behind
+them: the reader for the shared sequence file,
 and the screen that loads a sequence file saved by the Sequence builder, keeps it in a local database as it came and
 shows its steps, read only. A file the reader refuses is turned away with one line for each problem, naming the step.
 For an opened sequence, a scenario of shift, breaks, planned downtime, demand and planned efficiency (85% unless
@@ -114,7 +134,27 @@ MIT. Made by Manuel Campos.
 # ALB-SAM (español)
 
 Balanceo de línea y capacidad a partir de una secuencia de operaciones. La aplicación se construye por
-piezas: ya están el lector del archivo de secuencia, una copia exacta del formato del
+piezas. Su primera pantalla, la de inicio, pregunta "¿Mi línea puede hacer N piezas hoy con estas personas?": elija una
+secuencia liberada, escriba la demanda y las personas presentes, y el turno empieza en 480 min sin descansos ni paro
+planeado, al 85% de eficiencia planeada (la respuesta conocida del SPEC para la camiseta básica de muestra, y su
+eficiencia inicial), a un toque de cambiarse. La respuesta sale de las mismas funciones que las pantallas de abajo, sin
+cálculo propio: las estaciones propuestas para esa demanda, un operario al 100% en cada una, y en cada estación más
+allá de la línea objetivo exacta, techo(ciclo ÷ ciclo objetivo) operarios en paralelo (la regla es una función,
+`parallel_operators` en `backend/app/front_door.py`); sus personas son las necesarias; la respuesta es sí cuando las
+personas presentes las alcanzan y el pronóstico de ese balanceo, desde su
+estación más lenta, cubre la demanda, y si no es no, con las personas que faltan y las piezas que faltan para las
+personas que tiene la línea: con menos presentes que las necesarias, demanda menos la meta de línea de los presentes;
+con suficientes, demanda menos el pronóstico (la página y las exportaciones dicen cuál). Junto a ella está la meta de línea de las personas presentes, la meta de Islam et al., (60 × personas ÷
+contenido de trabajo por pieza) × horas disponibles × eficiencia planeada, que cuenta a cada persona ocupada todo el
+tiempo, así que es una meta y no la producción: 12 personas con la camiseta básica de muestra en 480 min al 85% dan
+715,79 piezas, 842,10 al 100% (SPEC, respuestas conocidas, 715,8 y 842,1 ± 0,1). Debajo se muestra la gráfica apilada
+del balanceo propuesto. Sin una secuencia liberada lo dice y carga las dos camisetas de muestra con un toque: las dos
+muestras del Sequence builder, exportadas desde esa aplicación y guardadas byte por byte en `backend/app/sample-files/`,
+cuyo `SOURCES.md` nombra el commit y los dos estudios (6,840 y 16,08 SMV por pieza). La respuesta se exporta en CSV,
+XLSX y PDF, en inglés o español, cada cifra con el texto de la ruta, y como el archivo de balanceo (JSON) de su
+balanceo propuesto; un texto que una hoja de cálculo leería como fórmula queda como texto, y un carácter que las
+fuentes del PDF (Source Sans 3, SIL Open Font License 1.1, `backend/app/fonts/`) no tienen se dibuja como "?" con una
+línea que lo dice. Las pantallas de ingeniería están a un toque (la dirección `#sequences`). Detrás de ellas ya están el lector del archivo de secuencia, una copia exacta del formato del
 [Sequence builder](https://github.com/ccmanuelf/sequence-builder) revisada por una prueba, y la pantalla que carga un archivo de
 secuencia, lo guarda tal como llegó en una base de datos local (`backend/data/alb-sam.db`, solo en tu máquina) y muestra
 sus pasos, solo lectura. Para una secuencia abierta, un escenario de turno, descansos, paro planeado, demanda y

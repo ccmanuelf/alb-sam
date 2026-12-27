@@ -24,6 +24,7 @@ const shift480: TaktResult = {
   target_cycle_min: 4.4,
   pitch_min: null,
   decimals,
+  exact: { available_min: '440', takt_min: '88/17', efficiency: '17/20', target_cycle_min: '22/5' },
 }
 // Takt 60 s at 80%: target 48 s, here in minutes (SPEC known answer).
 const takt1: TaktResult = {
@@ -34,6 +35,7 @@ const takt1: TaktResult = {
   target_cycle_min: 0.8,
   pitch_min: null,
   decimals,
+  exact: { available_min: '60', takt_min: '1', efficiency: '4/5', target_cycle_min: '4/5' },
 }
 
 describe('what the page sends', () => {
@@ -93,6 +95,8 @@ describe('the math view', () => {
   })
 
   it('can be redone by hand from the numbers it shows, for each known answer', () => {
+    // True of these known answers. Each shown figure is rounded from its exact value (backend/app/takt.py), never from
+    // another shown figure, so in another scenario a chain redone by hand can differ in its last place.
     for (const result of [shift480, takt1]) {
       const target = formula('Target', multiply(quantity('Takt', result.takt_min, 2), quantity('Efficiency', result.efficiency, 4)), 2)
       expect(target.result.value).toBe(result.target_cycle_min)

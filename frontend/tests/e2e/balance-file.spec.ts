@@ -28,7 +28,7 @@ async function enter(page: Page, values: [label: string, value: string][]) {
 const scenario: [string, string][] = [['Shift, min', '480'], ['Breaks, min', '40'], ['Planned downtime, min', '0'], ['Demand, pieces', '2000'], ['Planned efficiency, % (line losses beyond PFD)', '85']]
 
 test('the balance file downloads the balance and, loaded back on the same sequence version, restores it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#sequences')
   await open(page, 'balance-file-e2e')
   await enter(page, scenario)
   await page.getByTestId('balance').getByRole('button', { name: 'Propose stations' }).click()

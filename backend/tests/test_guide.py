@@ -104,7 +104,7 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["load", "takt", "stations", "skill", "capacity", "bundles", "models", "file"]
+        assert list(sections) == ["frontDoor", "load", "takt", "stations", "skill", "capacity", "bundles", "models", "file"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -661,3 +661,70 @@ def test_the_balance_file_refusal_example_in_the_guide_is_what_the_app_answers(l
     assert problem["reason"] == "sequence_not_loaded"
     message = json.loads((LOCALES / f"{language}.json").read_text(encoding="utf-8"))["balanceFile"]["problem"]["sequence_not_loaded"]
     assert message.format(key=problem["key"], version=problem["version"]) == example["result"]
+
+
+# The front door section: the SPEC's known answer for the basic t-shirt sample, read from the guide's own words and
+# answered by the front door route (app/front_door.py) on the sample the samples route loads.
+FRONT = {
+    "en": {"given": r"(?P<name>.+?), (?P<sam>{n}) SAM per piece; people present (?P<people>\d+); (?P<scenario>.+)",
+           "result": r"line target (?P<target>{n}) pieces per shift \((?P<full>{n}) at 100%\), (?P<gap>{n}) short of the"
+                     r" demand \(the headline gap: (?P<present>\d+) present, fewer than needed\); proposed balance"
+                     r" (?P<needed>\d+) people needed, forecast (?P<forecast>{n}), (?P<forecast_gap>{n}) short; answer"
+                     r" (?P<answer>yes|no), (?P<short>\d+) people short",
+           "answer": {"yes": "yes", "no": "no"}},
+    "es": {"given": r"(?P<name>.+?), (?P<sam>{n}) SAM por pieza; personas presentes (?P<people>\d+); (?P<scenario>.+)",
+           "result": r"meta de línea (?P<target>{n}) piezas por turno \((?P<full>{n}) al 100%\), (?P<gap>{n}) menos que"
+                     r" la demanda \(la brecha del titular: (?P<present>\d+) presentes, menos que las necesarias\);"
+                     r" balanceo propuesto con (?P<needed>\d+) personas necesarias, pronóstico (?P<forecast>{n}), faltan"
+                     r" (?P<forecast_gap>{n}); respuesta (?P<answer>sí|no), faltan (?P<short>\d+) personas",
+           "answer": {"sí": "yes", "no": "no"}},
+}
+
+
+@pytest.fixture(scope="module")
+def samples_loaded(server: tuple[str, int]) -> dict[str, dict[str, Any]]:
+    """The two samples, loaded through the samples route, by product name."""
+    status, _ = post(server, "/api/samples", b"")
+    assert status == 201
+    connection = http.client.HTTPConnection(*server, timeout=10)
+    try:
+        connection.request("GET", "/api/sequences")
+        rows = json.loads(connection.getresponse().read())
+    finally:
+        connection.close()
+    return {row["product_name"]: row for row in rows}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_front_door_example_in_the_guide_is_what_the_app_answers(
+        server: tuple[str, int], samples_loaded: dict[str, dict[str, Any]], language: str) -> None:
+    examples = guide(language)["sections"]["frontDoor"]["examples"]
+    assert list(examples) == ["tshirt"]
+    example = examples["tshirt"]
+    words = FRONT[language]
+    given = re.fullmatch(words["given"].format(n=NUMBER), example["given"])
+    assert given, f"{language}: cannot read {example['given']!r}"
+    result = re.fullmatch(words["result"].format(n=NUMBER), example["result"])
+    assert result, f"{language}: cannot read {example['result']!r}"
+    row = samples_loaded[given["name"]]
+    scenario = parse_given(given["scenario"], language)
+    status, body = post(server, "/api/front-door", json.dumps({
+        "sequence": {"key": row["key"], "version": row["version"]}, "scenario": scenario,
+        "people_present": int(given["people"])}).encode())
+    assert status == 200, body
+    # The SAM the guide prints is the sample's labour content per piece, to the places printed.
+    sam = figure(given["sam"], language)
+    assert Decimal(body["balance"]["capacity"]["inputs"]["labour_min"]).quantize(sam) == sam
+    target = body["target"]
+    assert (figure(result["target"], language), figure(result["full"], language), figure(result["gap"], language)) == (
+        Decimal(target["per_shift"]), Decimal(target["per_shift_100"]), Decimal(target["gap_per_shift"]))
+    # With fewer present than needed, the headline gap is the line target's of the people present, which the page
+    # shows first; the proposed balance's forecast and its gap stand beside it.
+    assert (int(result["present"]), body["headline"]["basis"]) == (int(given["people"]), "present")
+    assert body["people_present"] < body["people_needed"]
+    assert Decimal(body["headline"]["gap_per_shift"]) == figure(result["gap"], language)
+    forecast = body["forecast"]
+    assert (int(result["needed"]), figure(result["forecast"], language), figure(result["forecast_gap"], language)) == (
+        body["people_needed"], Decimal(forecast["forecast_per_shift"]), Decimal(forecast["gap_per_shift"]))
+    assert int(result["short"]) == body["people_short"]
+    assert words["answer"][result["answer"]] == body["answer"]

@@ -10,8 +10,8 @@ import { modelSummary } from '@/lib/balance'
 import StationBalance from '@/screens/StationBalance.vue'
 import TaktScenario from '@/screens/TaktScenario.vue'
 
-// The front door so far: load a sequence file saved by the Sequence builder, see every loaded one, open one, read
-// only, set takt and the target line for it, and balance it into stations. ALB-SAM never edits a sequence. A file that fails the format v1
+// The engineer screens, one tap from the front door: load a sequence file saved by the Sequence builder, see every
+// loaded one, open one, read only, set takt and the target line for it, and balance it into stations. ALB-SAM never edits a sequence. A file that fails the format v1
 // reader is refused, with one line for each problem, each naming the step at fault (SPEC S9, AC1).
 // Each model (SPEC S4, AC5): another loaded sequence can be planned on the open sequence's scenario, and each one is
 // balanced on its own, one after another, with its own stations, chart, people and capacity. The list above them

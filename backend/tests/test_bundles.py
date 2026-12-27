@@ -182,10 +182,11 @@ def test_pitch_is_takt_times_the_pack_out_quantity(server: tuple[str, int]) -> N
     assert status == 200, body
     assert (body["takt_min"], body["pitch_min"]) == (1.0, 20.0)
     assert body["inputs"]["packout_pieces"] == 20
-    # From the takt as carried, 2 decimals: 100 / 3 = 33.33 min, x 3 = 99.99 min (not 100).
+    # From the exact takt, never the shown one (the owner's display rule): 100 / 3 = 33.33 min shown, x 3 = 100.00
+    # min (not 33.33 x 3 = 99.99).
     status, body = post(server, "/api/takt", {**ROOMY, "shift_min": 100, "demand_pieces": 3, "packout_pieces": 3})
     assert status == 200, body
-    assert (body["takt_min"], body["pitch_min"]) == (33.33, 99.99)
+    assert (body["takt_min"], body["pitch_min"]) == (33.33, 100.0)
 
 
 @pytest.mark.parametrize("packout", [None, "absent"])
