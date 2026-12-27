@@ -51,8 +51,8 @@ def stored(site: Path) -> int:
 
 
 def test_the_shared_examples_are_there() -> None:
-    assert len(VALID) == 4
-    assert len(INVALID) == 21
+    assert len(VALID) == 5
+    assert len(INVALID) == 22
 
 
 @pytest.mark.parametrize("path", VALID, ids=lambda p: p.name)
