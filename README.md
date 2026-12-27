@@ -41,6 +41,12 @@ when the forecast falls below the demand, a flag with the gap per hour and per s
 content per piece) and the on-standard, global and scenario efficiencies; minutes worked of 0 or less, or off-standard
 minutes not below them, are refused by name. Percentages show at most 2 decimals, rounded half up, as planned
 efficiency does.
+The balance file is this balance as JSON, written by the backend: the sequence version, the scenario, operators and
+grades, stations and their steps, and the figures, minutes and quantities only (an operator's performance as a
+percent, no rate or cost). Its schema and an example file, made up to show the format, are in `balance-format/`,
+listed in its `CHECKSUMS.sha256`. To load it back, load and open the same sequence version first; it then restores the
+balance, and every figure is worked out again. A file of another format, of a newer version, with a rate or a cost, or
+for another sequence version or one not loaded is refused by name. Calculator limits (SPEC S8) come in a later piece.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
@@ -152,5 +158,12 @@ pronóstico queda por debajo de la demanda, un señalamiento con el faltante por
 opcional (piezas hechas, minutos trabajados por todos los operarios juntos, minutos fuera de estándar) da los minutos
 ganados (piezas × contenido de trabajo por pieza) y las eficiencias en estándar, global y sobre el escenario; unos minutos
 trabajados de 0 o menos, o unos minutos fuera de estándar que no son menos que ellos, se rechazan nombrándolos. Los
-porcentajes se muestran con a lo más 2 decimales, la mitad hacia arriba, como la eficiencia planeada. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+porcentajes se muestran con a lo más 2 decimales, la mitad hacia arriba, como la eficiencia planeada. El archivo de
+balanceo es este balanceo en JSON, escrito por el backend: la versión de la secuencia, el escenario, los operarios y
+grados, las estaciones y sus pasos, y las cifras, solo minutos y cantidades (el desempeño de un operario como
+porcentaje, sin tarifa ni costo). Su esquema y un archivo de ejemplo, hecho para mostrar el formato, están en
+`balance-format/`, listados en su `CHECKSUMS.sha256`. Para cargarlo de nuevo, cargue y abra primero la misma versión de
+la secuencia; entonces restaura el balanceo, y cada cifra se calcula otra vez. Un archivo de otro formato, de una
+versión más nueva, con una tarifa o un costo, o de otra versión de la secuencia o de una que no está cargada se rechaza
+nombrándolo. Los límites de las calculadoras (SPEC S8) vienen en una parte posterior. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

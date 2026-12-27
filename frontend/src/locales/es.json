@@ -648,6 +648,26 @@
             "source": "Lean Enterprise Institute, Lean Lexicon, “Pitch”, https://www.lean.org/lexicon-terms/pitch/, consultado el 2026-12-10: “takt time x pack-out quantity = pitch”, 1 minuto × 20 piezas = 20 minutos"
           }
         }
+      },
+      "file": {
+        "title": "El archivo de balanceo",
+        "body": {
+          "what": "Descargue el archivo de balanceo para conservar un balanceo: la versión de la secuencia que balancea, el escenario, los grados y operarios, las estaciones con sus pasos y las cifras, solo en minutos y cantidades, nunca una tarifa ni un costo. Lo escribe el backend; su formato, un esquema y un ejemplo están en balance-format/.",
+          "back": "Para cargarlo de nuevo, cargue primero la misma versión de la secuencia que balancea (el archivo del Sequence builder, con la misma clave y versión) y ábrala; luego cargue el archivo de balanceo en el balanceo de esa versión. Restaura el escenario, las estaciones, los operarios y los grados, y cada cifra se calcula de nuevo; si una del archivo difiere, la página nombra la parte.",
+          "refused": "Un archivo que no es de balanceo, de una versión de formato más nueva, con una tarifa o un costo, que no está como lo fija su esquema, o de otra versión de la secuencia o de una que no está cargada se rechaza, nombrándolo. No se guarda nada."
+        },
+        "examples": {
+          "restore": {
+            "given": "El archivo de ejemplo balance-format/examples/example-balance.json, cargado de nuevo con el archivo de ejemplo compartido format/examples/valid/product-1-v3.json cargado y abierto",
+            "result": "Restaurado: 2 estaciones (S10; S20, S30), Operator 1 y Operator 2; sus cifras son las que se calculan ahora",
+            "source": "El formato del archivo de balanceo de esta aplicación, balance-format/, y el archivo de ejemplo compartido de la secuencia (SPEC, D1: exportaciones funcionando)"
+          },
+          "notLoaded": {
+            "given": "El mismo archivo, sin format/examples/valid/product-1-v3.json cargado",
+            "result": "Balancea product-1 versión 3, que no está cargada: cargue primero esa versión de la secuencia.",
+            "source": "El formato del archivo de balanceo de esta aplicación, balance-format/, y el archivo de ejemplo compartido de la secuencia (SPEC, D1: exportaciones funcionando)"
+          }
+        }
       }
     }
   },
@@ -661,5 +681,37 @@
     "station": "estación {n}",
     "within": "{name}, versión {n}: ninguna estación más allá de la línea objetivo.",
     "notYet": "{name}, versión {n}: aún sin balancear."
+  },
+  "balanceFile": {
+    "heading": "Archivo de balanceo",
+    "help": "Descargue este balanceo como archivo: la versión de la secuencia, el escenario, los operarios y grados, las estaciones y las cifras, solo en minutos y cantidades. Cárguelo de nuevo aquí, en esta misma versión de la secuencia (cárguela y ábrala primero), para restaurarlo.",
+    "download": "Descargar el archivo de balanceo",
+    "load": "Cargar un archivo de balanceo",
+    "saved": "Guardado como {name}.",
+    "refused": "{name} no se cargó:",
+    "restored": "{name} restaurado; sus cifras son las que se calculan ahora.",
+    "restoredDiffer": "{name} restaurado a partir de sus datos. Estas partes difieren de lo que se calcula ahora, que es lo que se muestra: {parts}.",
+    "part": {
+      "sequence": "secuencia",
+      "scenario": "escenario",
+      "grades": "grados",
+      "operators": "operarios",
+      "stations": "estaciones",
+      "figures": "cifras"
+    },
+    "problem": {
+      "file_too_large": "El archivo pesa más de {mb} MB.",
+      "not_utf8": "El archivo no es texto UTF-8.",
+      "not_json": "El archivo no es JSON.",
+      "repeated_key": "Una clave aparece dos veces en un mismo objeto.",
+      "not_an_object": "El archivo no es un objeto JSON.",
+      "not_a_balance_file": "No es un archivo de balanceo de esta aplicación.",
+      "newer": "{field}: la versión {value} es más nueva que la versión 1 que lee esta aplicación.",
+      "not_supported": "{field}: no es la versión 1 que lee esta aplicación.",
+      "rate_or_cost": "{field}: nombra una tarifa o un costo, y un archivo de balanceo trae solo minutos y cantidades.",
+      "schema": "{field}: no está como lo fija el formato del archivo de balanceo.",
+      "sequence_not_loaded": "Balancea {key} versión {version}, que no está cargada: cargue primero esa versión de la secuencia.",
+      "other_sequence": "Balancea {key} versión {version}, no {openKey} versión {openVersion}, la de este balanceo."
+    }
   }
 }

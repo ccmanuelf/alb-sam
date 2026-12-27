@@ -15,6 +15,9 @@ from typing import Any
 
 import pytest
 
+from app import balance_file
+from app.storage import NotFound
+
 REPO = Path(__file__).resolve().parents[2]
 LOCALES = REPO / "frontend" / "src" / "locales"
 LANGUAGES = ("en", "es")
@@ -101,7 +104,7 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
-        assert list(sections) == ["load", "takt", "stations", "skill", "capacity", "bundles", "models"]
+        assert list(sections) == ["load", "takt", "stations", "skill", "capacity", "bundles", "models", "file"]
         for key, section in sections.items():
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
@@ -607,3 +610,54 @@ def test_the_pitch_example_in_the_guide_is_what_the_app_works_out(server: tuple[
     assert set(expected) == {"takt_min", "pitch_min"}
     for key, value in expected.items():
         assert body[key] == value, f"{language}: the guide says {key} = {value}, the app gives {body[key]}"
+
+
+# The balance file section: the example balance file read back by the app, once with its sequence version loaded and
+# open, once without it, as the page words the refusal.
+BALANCE_FILE = {
+    "en": {"restore": r"Restored: (?P<n>\d+) stations \((?P<stations>.+)\), (?P<operators>.+); its figures are the ones worked out now",
+           "and": " and "},
+    "es": {"restore": r"Restaurado: (?P<n>\d+) estaciones \((?P<stations>.+)\), (?P<operators>.+); sus cifras son las que se calculan ahora",
+           "and": " y "},
+}
+
+
+def balance_file_example(language: str, name: str) -> tuple[dict[str, str], Path, Path]:
+    example = guide(language)["sections"]["file"]["examples"][name]
+    balance = re.findall(r"balance-format/examples/[\w/.-]+\.json", guide(language)["sections"]["file"]["examples"]["restore"]["given"])
+    sequence = re.findall(r"format/examples/valid/[\w/.-]+\.json", example["given"])
+    assert len(balance) == 1 and len(sequence) == 1, f"{language}: {name} names no single balance and sequence file"
+    return example, REPO / balance[0], REPO / sequence[0]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_balance_file_restore_example_in_the_guide_is_what_the_app_answers(
+        server: tuple[str, int], loaded: set[str], language: str) -> None:
+    example, balance, sequence = balance_file_example(language, "restore")
+    assert sequence.relative_to(REPO).as_posix() in loaded
+    key, version = (lambda s: (s["key"], s["version"]))(json.loads(sequence.read_text(encoding="utf-8"))["sequence"])
+    status, body = post(server, f"/api/balance/file/read?key={key}&version={version}", balance.read_bytes())
+    assert status == 200, body
+    said = re.fullmatch(BALANCE_FILE[language]["restore"], example["result"])
+    assert said, f"{language}: cannot read the restore example's result"
+    assert [", ".join(station) for station in body["stations"]] == said["stations"].split("; ")
+    assert int(said["n"]) == len(body["stations"])
+    names = [op["name"] for op in body["skill"]["operators"]]
+    assert said["operators"] == ", ".join(names[:-1]) + BALANCE_FILE[language]["and"] + names[-1]
+    assert body["figures_match"] is True
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_balance_file_refusal_example_in_the_guide_is_what_the_app_answers(language: str) -> None:
+    # Read with no sequence loaded at all, as the example says; the page words the refusal with this message.
+    example, balance, _ = balance_file_example(language, "notLoaded")
+
+    def nothing_loaded(key: str, version: int) -> str:
+        raise NotFound(f"no version {version} of {key!r} is loaded")
+
+    with pytest.raises(balance_file.BalanceFileRefused) as refused:
+        balance_file.read(balance.read_text(encoding="utf-8"), None, nothing_loaded, NotFound, "2026-12-27T00:00:00Z")
+    [problem] = refused.value.problems
+    assert problem["reason"] == "sequence_not_loaded"
+    message = json.loads((LOCALES / f"{language}.json").read_text(encoding="utf-8"))["balanceFile"]["problem"]["sequence_not_loaded"]
+    assert message.format(key=problem["key"], version=problem["version"]) == example["result"]

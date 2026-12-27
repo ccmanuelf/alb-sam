@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ccmanuelf/alb-sam/blob/main/balance-format/balance-v1.schema.json",
+  "title": "Balance file, format version 1",
+  "description": "One line balance as ALB-SAM showed it: the sequence version it balances, the scenario, the grade list and operators, the stations with their steps, and the figures. Written and read by ALB-SAM. Minutes and quantities only: no field holds a rate or a cost; an operator's performance is a percent of the hourly target.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "created_at", "sequence", "scenario", "grades", "operators", "stations", "figures"],
+  "properties": {
+    "format": { "const": "alb-sam-balance" },
+    "format_version": { "const": 1 },
+    "created_at": { "type": "string", "format": "date-time", "maxLength": 64 },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "version", "product_name"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$(?!\\n)", "maxLength": 64 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "product_name": { "$ref": "#/$defs/text" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shift_min", "breaks_min", "downtime_min", "demand_pieces", "efficiency_pct", "bundle_pieces", "packout_pieces"],
+      "properties": {
+        "shift_min": { "$ref": "#/$defs/amount" },
+        "breaks_min": { "$ref": "#/$defs/amount" },
+        "downtime_min": { "$ref": "#/$defs/amount" },
+        "demand_pieces": { "$ref": "#/$defs/amount" },
+        "efficiency_pct": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "bundle_pieces": { "$ref": "#/$defs/whole" },
+        "packout_pieces": { "anyOf": [{ "$ref": "#/$defs/whole" }, { "type": "null" }] }
+      }
+    },
+    "grades": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "pct"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "pct": { "$ref": "#/$defs/percent" }
+        }
+      }
+    },
+    "operators": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "performance_pct", "station", "grades"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "performance_pct": { "$ref": "#/$defs/percent" },
+          "station": { "anyOf": [{ "$ref": "#/$defs/whole" }, { "type": "null" }] },
+          "grades": {
+            "type": "object",
+            "maxProperties": 10000,
+            "propertyNames": { "maxLength": 64 },
+            "additionalProperties": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    },
+    "stations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "steps", "allowed_min", "operators", "cycle_min", "people", "waiting_min", "over_target"],
+        "properties": {
+          "number": { "$ref": "#/$defs/whole" },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["op_id", "operation", "allowed_min"],
+              "properties": {
+                "op_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "operation": { "$ref": "#/$defs/text" },
+                "allowed_min": { "$ref": "#/$defs/figure" }
+              }
+            }
+          },
+          "allowed_min": { "$ref": "#/$defs/figure" },
+          "operators": { "type": "array", "maxItems": 1000, "items": { "anyOf": [{ "$ref": "#/$defs/text" }, { "type": "null" }] } },
+          "cycle_min": { "$ref": "#/$defs/figure" },
+          "people": { "type": "integer", "minimum": 0 },
+          "waiting_min": { "$ref": "#/$defs/figure" },
+          "over_target": { "type": "boolean" }
+        }
+      }
+    },
+    "figures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available_min", "takt_min", "target_cycle_min", "pitch_min", "stations", "people_total", "bottleneck_station", "bottleneck_cycle_min", "output_per_hour", "output_per_shift", "forecast_per_shift", "short", "gap_per_shift", "machines"],
+      "properties": {
+        "available_min": { "$ref": "#/$defs/figure" },
+        "takt_min": { "$ref": "#/$defs/figure" },
+        "target_cycle_min": { "$ref": "#/$defs/figure" },
+        "pitch_min": { "$ref": "#/$defs/figureOrNull" },
+        "stations": { "$ref": "#/$defs/whole" },
+        "people_total": { "type": "integer", "minimum": 0 },
+        "bottleneck_station": { "anyOf": [{ "$ref": "#/$defs/whole" }, { "type": "null" }] },
+        "bottleneck_cycle_min": { "$ref": "#/$defs/figureOrNull" },
+        "output_per_hour": { "$ref": "#/$defs/figureOrNull" },
+        "output_per_shift": { "$ref": "#/$defs/figureOrNull" },
+        "forecast_per_shift": { "$ref": "#/$defs/figureOrNull" },
+        "short": { "type": ["boolean", "null"] },
+        "gap_per_shift": { "$ref": "#/$defs/figureOrNull" },
+        "machines": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["machine_tool", "op_ids", "piece_min", "needed", "whole"],
+            "properties": {
+              "machine_tool": { "$ref": "#/$defs/text" },
+              "op_ids": { "type": "array", "maxItems": 10000, "items": { "type": "string", "maxLength": 64 } },
+              "piece_min": { "$ref": "#/$defs/figure" },
+              "needed": { "$ref": "#/$defs/figure" },
+              "whole": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "amount": { "type": "number", "minimum": 0 },
+    "whole": { "type": "integer", "minimum": 1 },
+    "percent": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+    "figure": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$(?!\\n)", "maxLength": 400 },
+    "figureOrNull": { "anyOf": [{ "$ref": "#/$defs/figure" }, { "type": "null" }] }
+  }
+}
