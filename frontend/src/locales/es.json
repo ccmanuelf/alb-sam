@@ -89,7 +89,8 @@
       "bundle_handling": "Manejo de bulto"
     },
     "addModel": "Planear como otro modelo",
-    "addModelNamed": "Planear {name}, versión {n}, como otro modelo en este escenario"
+    "addModelNamed": "Planear {name}, versión {n}, como otro modelo en este escenario",
+    "readerNote": "Como Lector usted abre las secuencias cargadas y sus pasos. Un Creador carga secuencias, fija un escenario y lo balancea; la puerta de entrada le da el balance, las personas y la capacidad de una secuencia liberada."
   },
   "takt": {
     "heading": "Takt y línea objetivo",
@@ -416,6 +417,7 @@
     "noCard": "Aún no hay tarjeta de tarifas. Escriba un costo por hora para cada nivel de habilidad y guárdela.",
     "placeholderCard": "Tarjeta de ejemplo, no guardada",
     "version": "Versión {n}",
+    "malformed": "No se pudo leer el costo: la respuesta del backend no es un costo.",
     "pricedWith": "Calculado con la versión {n} de la tarjeta de tarifas.",
     "currency": "Moneda",
     "currencyHint": "Escriba la moneda",
@@ -789,6 +791,14 @@
             "source": "El formato del archivo de balanceo de esta aplicación, balance-format/, y el archivo de ejemplo compartido de la secuencia (SPEC, D1: exportaciones funcionando)"
           }
         }
+      },
+      "team": {
+        "title": "Modo de equipo y roles",
+        "body": {
+          "solo": "En modo individual, el predeterminado, la aplicación corre en su máquina sin inicio de sesión, usted es Admin y solo responde a esa máquina. En modo de equipo cuatro roles deciden qué ve y hace cada cuenta: un Lector abre las secuencias cargadas y la respuesta de la puerta de entrada, con su balance, su capacidad y sus exportaciones, sin tarifas; un Creador además carga secuencias, fija escenarios y edita balances a mano; un PowerUser además ve y edita tarifas y costos; un Admin además administra cuentas.",
+          "team": "Un Admin activa el modo de equipo en \"Modo de equipo y cuentas\", nombrando primero su cuenta y una contraseña de al menos 15 caracteres, para no quedarse fuera. Después todos inician sesión; la página oculta lo que un rol no puede usar, y el backend lo rechaza igual. Las cuentas se desactivan, nunca se borran. Compartida en red, necesita https delante (vea el README). La demostración pública se queda en modo individual."
+        },
+        "examples": {}
       }
     }
   },
@@ -893,5 +903,62 @@
       "pdf": "PDF",
       "json": "Archivo de balanceo (JSON)"
     }
+  },
+  "session": {
+    "mode": {
+      "solo": "Modo individual",
+      "team": "Modo de equipo"
+    },
+    "role": {
+      "reader": "Lector",
+      "creator": "Creador",
+      "poweruser": "PowerUser",
+      "admin": "Admin"
+    },
+    "signOut": "Cerrar sesión",
+    "signIn": {
+      "heading": "Iniciar sesión",
+      "lead": "Esta instalación está en modo de equipo: inicie sesión con su cuenta.",
+      "name": "Nombre de la cuenta",
+      "password": "Contraseña",
+      "submit": "Iniciar sesión"
+    }
+  },
+  "team": {
+    "heading": "Modo de equipo y cuentas",
+    "soloLead": "Modo individual: esta instalación tiene un solo usuario, el Admin, sin inicio de sesión. En modo de equipo cada persona inicia sesión con una cuenta, y su rol decide qué ve y qué cambia.",
+    "ownName": "Nombre de su cuenta",
+    "ownPassword": "Su contraseña",
+    "repeat": "Repita la contraseña",
+    "mismatch": "Las dos contraseñas no coinciden.",
+    "setUp": "Configurar el modo de equipo",
+    "turnOn": "Activar el modo de equipo",
+    "confirmOn": "¿Activar el modo de equipo? Desde entonces todos inician sesión, y usted inicia sesión como {name}, Admin.",
+    "yesOn": "Sí, activarlo",
+    "notNow": "Ahora no",
+    "accounts": "Cuentas",
+    "keptNote": "Una cuenta nunca se borra: desactívela, y su historial se conserva.",
+    "name": "Nombre de la cuenta",
+    "role": "Rol",
+    "status": "Estado",
+    "enabled": "Activa",
+    "disabledWord": "Desactivada",
+    "disable": "Desactivar",
+    "enable": "Activar",
+    "roleOf": "Rol de {name}",
+    "disableNamed": "Desactivar {name}",
+    "enableNamed": "Activar {name}",
+    "newPasswordFor": "Contraseña nueva para {name}",
+    "reset": "Restablecer contraseña",
+    "resetNamed": "Restablecer la contraseña de {name}",
+    "resetDone": "La contraseña de {name} quedó restablecida, y sus sesiones terminaron.",
+    "newHeading": "Cuenta nueva",
+    "password": "Contraseña",
+    "create": "Crear la cuenta",
+    "created": "Cuenta {name} creada, como {role}.",
+    "turnOff": "Desactivar el modo de equipo",
+    "confirmOff": "¿Desactivar el modo de equipo? Se cierra la sesión de todos, y quien abra la aplicación es Admin sin iniciar sesión. Las cuentas se conservan.",
+    "yesOff": "Sí, desactivarlo",
+    "demo": "La demostración pública se queda en modo individual."
   }
 }

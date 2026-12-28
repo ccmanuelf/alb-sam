@@ -1,5 +1,6 @@
 import type { Role } from '@/composables/useRole'
-import { canSeeCosts } from '@/composables/useRole'
+
+export type { Role }
 
 // The page's one way to the backend. Every function here has a route in backend/app/main.py, and every route but
 // /api/health (the app bar's) has a function here (no orphans). A refusal comes back as ApiError with the backend's
@@ -382,17 +383,36 @@ export interface FrontDoorAnswer {
 export const EXPORT_KINDS = ['csv', 'xlsx', 'pdf'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 
-/** Who is using the app (backend/app/main.py, current_session): in solo mode, the only mode so far, Admin. */
-export interface Session { mode: 'solo' | 'team', role: Role }
+// Who is using the app (GET /api/session): in solo mode its one user, Admin, with no sign-in; in team mode the signed-in
+// account, or no one yet. `may` says what each of the page's controls may do, from the backend's one permission table
+// (backend/app/access.py); the page hides a control its session may not use, and the backend refuses the call anyway.
+// As in the Sequence builder's frontend/src/lib/api.ts (main 621b14c), with ALB-SAM's actions, no engineer switch, and
+// `demo` for the public demo, which stays in solo mode.
+export const MAY_ACTIONS = ['load_sequences', 'load_samples', 'set_scenario', 'edit_balance', 'see_rates', 'edit_rates', 'manage_accounts'] as const
+export type MayAction = typeof MAY_ACTIONS[number]
+export interface Session {
+  mode: 'solo' | 'team'
+  signed_in: boolean
+  role: Role | null
+  name: string | null
+  demo: boolean
+  may: Record<MayAction, boolean>
+}
+
+export function can(session: Session | null, action: MayAction) {
+  return session?.may?.[action] === true
+}
 
 /**
- * Whether this session may see and edit rates and costs (SPEC S7, D5, AC7): a PowerUser or an Admin. The page's one
- * check, beside the backend's own (backend/app/main.py, may_see_rates), and where team mode's role check goes: the
- * cost view is not shown at all to any other role.
+ * Whether this session may see and edit rates and costs (SPEC S7, D5, AC7): a PowerUser or an Admin, by the backend's
+ * table (backend/app/access.py, may_see_rates). The cost view and the rate card are not shown at all to any other role.
  */
 export function maySeeRates(session: Session | null) {
-  return session !== null && canSeeCosts(session.role)
+  return can(session, 'see_rates')
 }
+
+// An account as the Admin's screen lists it: never removed, only disabled; its password never leaves the backend.
+export interface Account { id: number, name: string, role: Role, disabled: boolean, created_at: string, changed_at: string }
 
 /** One rate of the card: a skill level (a grade's name, or null for no grade) and its cost per hour, exact text. */
 export interface Rate {
@@ -476,10 +496,20 @@ export class ApiError extends Error {
   }
 }
 
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+// Sent on the window when the backend refuses a call for want of a sign-in (team mode, a session that ended): the app
+// reads who is using it again and shows the sign-in screen (App.vue).
+export const SIGNED_OUT = 'alb-sam:signed-out'
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   const body = await response.json().catch(() => null)
   if (!response.ok) {
+    if (response.status === 401 && path !== '/api/session')
+      window.dispatchEvent(new Event(SIGNED_OUT))
     // The reader's messages, the API's own words, or the framework's checks on a malformed request, in that order.
     const messages: string[] = Array.isArray(body?.errors)
       ? body.errors
@@ -496,6 +526,16 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   session: () => call<Session>('/api/session'),
+  // Team mode: signing in and out. The session's token lives only in an HttpOnly cookie the browser keeps.
+  signIn: (name: string, password: string) => call<Session>('/api/session', json('POST', { name, password })),
+  signOut: () => call<Session>('/api/session', { method: 'DELETE' }),
+  // Team mode on, with the Admin's own account named first, or off again.
+  teamOn: (name: string, password: string) => call<Session>('/api/team', json('PUT', { on: true, name, password })),
+  teamOff: () => call<Session>('/api/team', json('PUT', { on: false })),
+  accounts: () => call<Account[]>('/api/accounts'),
+  createAccount: (name: string, role: Role, password: string) => call<Account>('/api/accounts', json('POST', { name, role, password })),
+  changeAccount: (id: number, change: { role?: Role, disabled?: boolean }) => call<Account>(`/api/accounts/${id}`, json('PUT', change)),
+  resetPassword: (id: number, password: string) => call<Account>(`/api/accounts/${id}/password`, json('PUT', { password })),
   // The rate card, the cost view's one input of its own (SPEC S7, D5): seen and saved only by a PowerUser or an Admin.
   rateCard: () => call<{ card: RateCard | null }>('/api/rate-card'),
   // A changed card is kept as the next version; the same card as the latest keeps none. A refused one comes back as

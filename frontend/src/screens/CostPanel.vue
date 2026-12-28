@@ -36,6 +36,16 @@ function failed(error: unknown) {
   return error instanceof ApiError ? error.messages : [t('sequences.unreachable')]
 }
 
+// An answer the view can draw: the cost route's own shape (lib/api.ts, Cost). Anything else (a proxy's page, an older
+// backend) shows the view's error, never a half-drawn cost.
+function drawable(answer: unknown): answer is Cost {
+  if (typeof answer !== 'object' || answer === null)
+    return false
+  const a = answer as Partial<Cost>
+  return Array.isArray(a.levels) && Array.isArray(a.operators) && Array.isArray(a.missing) && typeof a.volume_pieces === 'string'
+    && typeof a.line === 'object'
+}
+
 // The cost for the balance on the page, asked again after each answer and each saved card; an older answer never
 // replaces a newer one.
 async function price() {
@@ -44,15 +54,23 @@ async function price() {
   const mine = ++asked
   const balance = props.balance
   try {
-    const answer = await api.cost(balance.sequence, balance.takt.inputs, balance.stations.map(station => station.op_ids), { grades: balance.grades, operators: balance.operators })
-    if (mine === asked) {
+    const answer: unknown = await api.cost(balance.sequence, balance.takt.inputs, balance.stations.map(station => station.op_ids), { grades: balance.grades, operators: balance.operators })
+    if (mine !== asked)
+      return
+    if (drawable(answer)) {
       cost.value = answer
       failure.value = []
     }
+    else {
+      cost.value = null
+      failure.value = [t('cost.malformed')]
+    }
   }
   catch (error) {
-    if (mine === asked)
+    if (mine === asked) {
+      cost.value = null
       failure.value = failed(error)
+    }
   }
 }
 

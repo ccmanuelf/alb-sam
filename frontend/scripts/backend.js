@@ -6,10 +6,20 @@ import { readPorts } from '../ports.js'
 
 const backend = fileURLToPath(new URL('../../backend/', import.meta.url))
 const { backend: port } = readPorts()
+// Follows the Sequence builder's frontend/scripts/backend.js (main 621b14c); its SEQUENCE_BUILDER_HOST is ALB_SAM_HOST here.
+// The address the backend listens on: 127.0.0.1, this machine only, unless ALB_SAM_HOST names another, to share a
+// team install over the network (0.0.0.0 for every address of this machine). In solo mode the backend still answers
+// only this machine, at localhost on its own port (backend/app/gate.py), so another host serves other machines nothing
+// until an Admin turns team mode on. Shared, it needs https in front: see the README's "Install, run and test".
+const host = process.env.ALB_SAM_HOST || '127.0.0.1'
+if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
+  console.log(`Listening on ${host}: in solo mode the app still answers only this machine, at http://localhost:${port}. `
+    + 'Turn team mode on to share it, behind https (see the README).')
+}
 
 const server = spawn(
   `${backend}.venv/bin/python`,
-  ['-m', 'uvicorn', '--factory', 'app.main:create_app', '--host', '127.0.0.1', '--port', String(port)],
+  ['-m', 'uvicorn', '--factory', 'app.main:create_app', '--host', host, '--port', String(port)],
   { cwd: backend, stdio: 'inherit' },
 )
 

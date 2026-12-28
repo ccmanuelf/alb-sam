@@ -1,8 +1,9 @@
 """Loaded sequence files in SQLite: one row per product version, holding the file exactly as it was loaded. And the
 rate card (SPEC S7, D5; app/costing.py), one row per version, append-only like a sequence's versions: the same three
 triggers refuse an UPDATE, a DELETE and a second row with the same version (an INSERT OR REPLACE included, since SQLite
-runs no DELETE trigger when it replaces a row). The schema runs at every start, so an older database gets any trigger
-it lacks then.
+runs no DELETE trigger when it replaces a row). And the install's settings, one row each, of which team mode's switch
+is the one so far (app/accounts.py, which keeps the accounts beside them). The schema runs at every start, so an older
+database gets any table or trigger it lacks then.
 
 ALB-SAM never edits a sequence (SPEC › Expectations): it reads a saved version from the Sequence builder. No code here
 updates or deletes a row, and three triggers refuse an UPDATE, a DELETE and a second row with the same product and
@@ -51,6 +52,11 @@ BEGIN SELECT RAISE(ABORT, 'a saved rate card is never removed'); END;
 CREATE TRIGGER IF NOT EXISTS rate_card_is_never_replaced BEFORE INSERT ON rate_card
 WHEN EXISTS (SELECT 1 FROM rate_card WHERE version = NEW.version)
 BEGIN SELECT RAISE(ABORT, 'a saved rate card is never replaced'); END;
+CREATE TABLE IF NOT EXISTS install_setting (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
 """
 
 

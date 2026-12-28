@@ -89,7 +89,8 @@
       "bundle_handling": "Bundle handling"
     },
     "addModel": "Plan as another model",
-    "addModelNamed": "Plan {name}, version {n}, as another model on this scenario"
+    "addModelNamed": "Plan {name}, version {n}, as another model on this scenario",
+    "readerNote": "As a Reader you open the loaded sequences and their steps. A Creator loads sequences, sets a scenario and balances it; the front door gives you the balance, people and capacity for a released sequence."
   },
   "takt": {
     "heading": "Takt and target line",
@@ -416,6 +417,7 @@
     "noCard": "No rate card yet. Type a cost per hour for each skill level and save it.",
     "placeholderCard": "Placeholder card, not saved",
     "version": "Version {n}",
+    "malformed": "The cost could not be read: the backend's answer is not a cost.",
     "pricedWith": "Priced with version {n} of the rate card.",
     "currency": "Currency",
     "currencyHint": "Type the currency",
@@ -789,6 +791,14 @@
             "source": "This app's balance file format, balance-format/, and the shared example sequence file (SPEC, D1: exports working)"
           }
         }
+      },
+      "team": {
+        "title": "Team mode and roles",
+        "body": {
+          "solo": "In solo mode, the default, the app runs on your own machine with no sign-in, you are Admin, and it answers that machine only. In team mode four roles decide what each account sees and does: a Reader opens the loaded sequences and the front door's answer, with its balance, capacity and exports, without rates; a Creator also loads sequences, sets scenarios and edits balances by hand; a PowerUser also sees and edits rates and costs; an Admin also manages accounts.",
+          "team": "An Admin turns team mode on under \"Team mode and accounts\", naming their own account and a password of at least 15 characters first, so they are not locked out. Then everyone signs in; the page hides what a role may not use, and the backend refuses it anyway. Accounts are disabled, never deleted. Over a network it needs https in front (see the README). The public demo stays in solo mode."
+        },
+        "examples": {}
       }
     }
   },
@@ -893,5 +903,62 @@
       "pdf": "PDF",
       "json": "Balance file (JSON)"
     }
+  },
+  "session": {
+    "mode": {
+      "solo": "Solo mode",
+      "team": "Team mode"
+    },
+    "role": {
+      "reader": "Reader",
+      "creator": "Creator",
+      "poweruser": "PowerUser",
+      "admin": "Admin"
+    },
+    "signOut": "Sign out",
+    "signIn": {
+      "heading": "Sign in",
+      "lead": "This install is in team mode: sign in with your account.",
+      "name": "Account name",
+      "password": "Password",
+      "submit": "Sign in"
+    }
+  },
+  "team": {
+    "heading": "Team mode and accounts",
+    "soloLead": "Solo mode: this install has one user, the Admin, with no sign-in. In team mode everyone signs in with an account, and its role decides what it sees and changes.",
+    "ownName": "Your account name",
+    "ownPassword": "Your password",
+    "repeat": "Repeat the password",
+    "mismatch": "The two passwords differ.",
+    "setUp": "Set up team mode",
+    "turnOn": "Turn team mode on",
+    "confirmOn": "Turn team mode on? From then on everyone signs in, and you sign in as {name}, an Admin.",
+    "yesOn": "Yes, turn it on",
+    "notNow": "Not now",
+    "accounts": "Accounts",
+    "keptNote": "An account is never deleted: disable it, and its history stays.",
+    "name": "Account name",
+    "role": "Role",
+    "status": "Status",
+    "enabled": "Enabled",
+    "disabledWord": "Disabled",
+    "disable": "Disable",
+    "enable": "Enable",
+    "roleOf": "Role of {name}",
+    "disableNamed": "Disable {name}",
+    "enableNamed": "Enable {name}",
+    "newPasswordFor": "New password for {name}",
+    "reset": "Reset password",
+    "resetNamed": "Reset the password of {name}",
+    "resetDone": "The password of {name} is reset, and its sessions ended.",
+    "newHeading": "New account",
+    "password": "Password",
+    "create": "Create the account",
+    "created": "Account {name} created, as {role}.",
+    "turnOff": "Turn team mode off",
+    "confirmOff": "Turn team mode off? Everyone is signed out, and anyone who opens the app is Admin with no sign-in. The accounts are kept.",
+    "yesOff": "Yes, turn it off",
+    "demo": "The public demo stays in solo mode."
   }
 }

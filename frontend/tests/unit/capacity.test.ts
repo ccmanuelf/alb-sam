@@ -1,11 +1,18 @@
 import type { App } from 'vue'
 import type { ActualProblem, Balance } from '@/lib/api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import { actualProblemText, actualRequest, capacityMath, emptyActual, targetText } from '@/lib/capacity'
 import { asText } from '@/lib/formula'
 import StationBalance from '@/screens/StationBalance.vue'
+import { setSession } from '@/lib/session'
+import { sessionAs } from './sessionFixture'
+
+// The stations screen offers its hand moves by the session's role (lib/session.ts): a Creator here, who may move steps
+// by hand and may not see rates, so no cost view asks for any.
+beforeEach(() => setSession(sessionAs('creator')))
+afterEach(() => setSession(null))
 
 // Capacity and the balance measures on the page (SPEC S1, S2, Expectations): what it sends of an actual result, how it
 // words the backend's refusals and the target, and the math view it builds from the backend's figures. The capacity

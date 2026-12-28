@@ -9,12 +9,15 @@ import { Input } from '@/components/ui/input'
 import { api, ApiError, maySeeRates } from '@/lib/api'
 import { levelName, rateCardRequest, rateProblemText, rateRows } from '@/lib/cost'
 import { useRateCard } from '@/lib/rateCard'
+import { useCan } from '@/lib/session'
 
 // The page's one rate card editor (SPEC S7, D5, AC7): a cost per hour for each skill level, for every model's cost view
 // on the page (CostPanel). It reads and sets the page's shared card (lib/rateCard.ts), so a save prices every cost view
 // again. A save names the version it was edited from; when another save made a newer one in the meantime (another tab
 // or window), the backend refuses it, and the newest card is shown here to check and save again, never undone. Shown
-// only to a session that may see rates; in the public demo the rates are placeholders and nothing is saved.
+// only to a session that may see rates; in the public demo the rates are placeholders and nothing is saved. Saving is
+// offered only to a session that may also change them (lib/session.ts, edit_rates; POST /api/rate-card); one that may
+// only see them gets the card read-only, and the backend refuses a save anyway.
 const props = defineProps<{ grades: Grade[] }>()
 const { t, locale } = useI18n()
 const uid = useId()
@@ -29,8 +32,10 @@ const staleNote = ref('')
 const saving = ref(false)
 
 const allowedHere = computed(() => maySeeRates(shared.session.value))
+const mayEdit = useCan('edit_rates')
 const card = computed(() => shared.card.value)
 const placeholder = computed(() => card.value?.placeholder === true)
+const readOnly = computed(() => placeholder.value || !mayEdit.value)
 
 function failed(error: unknown) {
   return error instanceof ApiError ? error.messages : [t('sequences.unreachable')]
@@ -57,6 +62,8 @@ watch(() => props.grades.map(grade => grade.name).join('\n'), () => {
 })
 
 async function save() {
+  if (readOnly.value)
+    return
   problems.value = []
   failure.value = []
   savedNote.value = ''
@@ -101,14 +108,14 @@ async function save() {
     </div>
     <form class="flex flex-col gap-3" @submit.prevent="save">
       <Field v-slot="{ id }" :label="t('cost.currency')">
-        <Input :id="id" v-model="currency" type="text" :placeholder="t('cost.currencyHint')" :disabled="placeholder" maxlength="40" />
+        <Input :id="id" v-model="currency" type="text" :placeholder="t('cost.currencyHint')" :disabled="readOnly" maxlength="40" />
       </Field>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field v-for="row in rows" :key="row.level ?? ''" v-slot="{ id }" :label="t('cost.rateFor', { level: levelName(row.level, t) })">
-          <Input :id="id" v-model="row.rate" type="number" inputmode="decimal" step="any" min="0" :disabled="placeholder" />
+          <Input :id="id" v-model="row.rate" type="number" inputmode="decimal" step="any" min="0" :disabled="readOnly" />
         </Field>
       </div>
-      <button v-if="!placeholder" type="submit" class="obtn self-start" :disabled="saving" data-testid="rate-card-save">
+      <button v-if="!readOnly" type="submit" class="obtn self-start" :disabled="saving" data-testid="rate-card-save">
         <IconDeviceFloppy class="ic" aria-hidden="true" />{{ t('cost.save') }}
       </button>
       <p v-if="savedNote" role="status" data-testid="rate-card-note">{{ savedNote }}</p>
