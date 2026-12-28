@@ -43,7 +43,7 @@ afterEach(() => {
 describe('the user guide', () => {
   it('has the same sections, paragraphs, formulas and examples in English and Spanish', () => {
     expect(shape(es.guide as Guide)).toEqual(shape(en.guide))
-    expect(GUIDE.map(section => section.key)).toEqual(['frontDoor', 'load', 'takt', 'stations', 'skill', 'capacity', 'cost', 'bundles', 'models', 'file', 'team'])
+    expect(GUIDE.map(section => section.key)).toEqual(['frontDoor', 'load', 'takt', 'stations', 'skill', 'capacity', 'cost', 'bundles', 'models', 'file', 'team', 'demo'])
     for (const section of shape(en.guide)) {
       expect(section.body.length).toBeGreaterThan(0)
       for (const fields of Object.values(section.examples))

@@ -503,10 +503,25 @@ function json(method: string, body: unknown): RequestInit {
 // Sent on the window when the backend refuses a call for want of a sign-in (team mode, a session that ended): the app
 // reads who is using it again and shows the sign-in screen (App.vue).
 export const SIGNED_OUT = 'alb-sam:signed-out'
+// Sent on the window when the public demo answers with a fresh copy in place of this visitor's discarded one
+// (backend/app/demo.py, FRESH_HEADER): the app says so and opens its screens again on the fresh copy (App.vue).
+export const FRESH_COPY = 'alb-sam:fresh-copy'
+export const FRESH_HEADER = 'x-alb-sam-fresh-copy'
+// Sent on the window when the public demo has no room for a copy of this visitor's (backend/app/demo.py, a 503 with
+// demo_full), with detail true, and with false once an answer comes again: the page says so in its own words (DemoLine).
+export const DEMO_FULL = 'alb-sam:demo-full'
+let demoFull = false
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
+  if (response.headers.get(FRESH_HEADER) === '1')
+    window.dispatchEvent(new Event(FRESH_COPY))
   const body = await response.json().catch(() => null)
+  const full = response.status === 503 && body?.demo_full === true
+  if (full !== demoFull && (full || response.ok)) {
+    demoFull = full
+    window.dispatchEvent(new CustomEvent(DEMO_FULL, { detail: full }))
+  }
   if (!response.ok) {
     if (response.status === 401 && path !== '/api/session')
       window.dispatchEvent(new Event(SIGNED_OUT))

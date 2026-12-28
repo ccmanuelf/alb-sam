@@ -68,6 +68,15 @@ class Conflict(ValueError):
     pass
 
 
+class Full(Exception):
+    """A write refused because the database reached the size it may have (Storage's max_bytes): the public demo's cap
+    on a visitor's copy (app/demo.py, MAX_COPY_BYTES). Nothing of the refused write is kept."""
+
+    def __init__(self, max_bytes: int):
+        super().__init__(f"the database is at its limit of {max_bytes} bytes")
+        self.max_bytes = max_bytes
+
+
 class StaleCard(ValueError):
     """A rate card save based on a version that is no longer the newest: saving it would quietly undo the newer one."""
 
@@ -82,8 +91,12 @@ def _now() -> str:
 
 
 class Storage:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, max_bytes: int | None = None):
+        """max_bytes, when given, is the most the database file may hold: a write past it is refused with Full."""
         self.path = path
+        self.max_bytes = max_bytes
+        # The rows kept by this object since it opened the file: a loaded sequence or a saved rate card each count one.
+        self.writes = 0
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
@@ -92,7 +105,14 @@ class Storage:
     def _connect(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self.path, isolation_level=None)
         try:
+            if self.max_bytes is not None:
+                page = db.execute("PRAGMA page_size").fetchone()[0]
+                db.execute(f"PRAGMA max_page_count = {max(1, self.max_bytes // page)}")
             yield db
+        except sqlite3.OperationalError as exc:
+            if self.max_bytes is not None and exc.sqlite_errorcode == sqlite3.SQLITE_FULL:
+                raise Full(self.max_bytes) from exc
+            raise
         finally:
             db.close()
 
@@ -121,9 +141,12 @@ class Storage:
                     )
                 db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                # A full database has already rolled the transaction back.
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
                 raise
         if found is None:
+            self.writes += 1
             return data, True
         kept = read_sequence(found[0])
         if kept != data:
@@ -183,8 +206,12 @@ class Storage:
                                ((row[0] if row else 0) + 1, card["currency"], rates, _now()))
                 db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                # A full database has already rolled the transaction back.
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
                 raise
+        if new:
+            self.writes += 1
         kept = self.rate_card()
         assert kept is not None
         return kept, new

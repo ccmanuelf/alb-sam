@@ -524,7 +524,7 @@
           "what": "ALB-SAM carga una versión guardada de una secuencia: el archivo del Sequence builder, formato versión 1. El lector revisa: JSON en UTF-8, de 5 MB como máximo; solo los campos del formato, cada uno con su tipo; ningún minuto permitido guardado (quien lea el archivo los calcula con los minutos básicos y los ajustes); ningún id de paso ni fase repetidos; cada predecesor dentro del archivo, nunca el propio paso; ningún ciclo de predecesores.",
           "refused": "Un archivo rechazado no se guarda. Usted ve una línea por problema, y la de un paso empieza con su id, para que pueda corregirlo en el Sequence builder.",
           "messages": "Esas líneas vienen, en inglés aun con la interfaz en español, del lector que se comparte con el Sequence builder.",
-          "kept": "ALB-SAM nunca edita una secuencia: guarda el archivo tal como se cargó, solo lectura, y rechaza la misma versión cargada de nuevo con otro contenido. Los archivos quedan en una base de datos donde corre ALB-SAM (backend/data/alb-sam.db, salvo que ALB_SAM_DB indique otro); las funciones construidas hasta ahora no envían nada fuera de esta máquina."
+          "kept": "ALB-SAM nunca edita una secuencia: guarda el archivo tal como se cargó y rechaza la misma versión cargada de nuevo con otro contenido. Los archivos quedan en una base de datos donde corre ALB-SAM (backend/data/alb-sam.db, salvo que ALB_SAM_DB indique otro; en la demostración pública, una copia temporal en su servidor); las funciones construidas hasta ahora no envían nada fuera de esa máquina."
         },
         "examples": {
           "unknownPredecessor": {
@@ -799,6 +799,13 @@
           "team": "Un Admin activa el modo de equipo en \"Modo de equipo y cuentas\", nombrando primero su cuenta y una contraseña de al menos 15 caracteres, para no quedarse fuera. Después todos inician sesión; la página oculta lo que un rol no puede usar, y el backend lo rechaza igual. Las cuentas se desactivan, nunca se borran. Compartida en red, necesita https delante (vea el README). La demostración pública se queda en modo individual."
         },
         "examples": {}
+      },
+      "demo": {
+        "title": "La demostración pública",
+        "body": {
+          "copy": "La demostración pública corre en un servidor para cualquiera, en modo individual, sin cuentas ni inicio de sesión, y con tarifas de ejemplo inventadas. Cada visitante trabaja en una copia privada que empieza con las dos secuencias de muestra, liberadas, así que la puerta de entrada responde de inmediato; otros visitantes no la ven, y no se guarda nada. Una copia en la que cargó una secuencia se descarta tras 30 minutos sin uso, y cuando la demostración se reinicia; la página entonces lo dice y sigue con una copia nueva. Una copia solo leída se va tras 2 minutos, y primero cuando hay 200 copias abiertas; una nueva es igual. Cuando las 200 tienen trabajo de visitantes, la demostración dice que está llena: intente de nuevo en unos minutos. Una copia guarda como máximo 50 MB. Corra la aplicación en su propia máquina para conservar sus secuencias."
+        },
+        "examples": {}
       }
     }
   },
@@ -960,5 +967,11 @@
     "confirmOff": "¿Desactivar el modo de equipo? Se cierra la sesión de todos, y quien abra la aplicación es Admin sin iniciar sesión. Las cuentas se conservan.",
     "yesOff": "Sí, desactivarlo",
     "demo": "La demostración pública se queda en modo individual."
+  },
+  "demo": {
+    "line": "Demostración pública: no se guarda nada. Calcule y exporte cuantas veces quiera.",
+    "sent": "Lo que cargue o escriba se envía al servidor de esta demostración; otros visitantes no lo ven.",
+    "fresh": "Su copia anterior de la demostración se descartó, así que esta es una nueva con las dos secuencias de muestra. Una copia se descarta tras 30 minutos sin uso, y cuando la demostración se reinicia.",
+    "full": "La demostración pública está llena en este momento; intente de nuevo en unos minutos."
   }
 }

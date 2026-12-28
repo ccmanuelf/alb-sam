@@ -28,6 +28,7 @@ from openpyxl import load_workbook
 
 from app import access, costing, main
 from app.accounts import COOKIE
+from app.demo import COOKIE as VISITOR_COOKIE
 from app.exports import WORDS
 from tests.test_balance import sequence, step
 from tests.test_exports import pdf_text
@@ -50,9 +51,11 @@ def serve(site: Path, db: Path, demo: bool = False) -> Iterator[tuple[str, int]]
     while not running.started:
         assert thread.is_alive() and time.monotonic() < deadline, "the server did not start"
         time.sleep(0.01)
+    address = ("127.0.0.1", listener.getsockname()[1])
     try:
-        yield "127.0.0.1", listener.getsockname()[1]
+        yield address
     finally:
+        VISITOR.pop(address, None)
         running.should_exit = True
         thread.join(timeout=10)
         listener.close()
@@ -75,16 +78,27 @@ def demo(site: Path, tmp_path: Path) -> Iterator[tuple[str, int]]:
         yield address
 
 
+# The public demo's visitor token each server gave, sent back as a browser does, so a test's calls share one copy.
+VISITOR: dict[tuple[str, int], str] = {}
+
+
 def call(server: tuple[str, int], method: str, path: str, body: Any = None, token: str | None = None) -> tuple[int, Any]:
     """A call as the solo Admin, or, in team mode, as the account whose session token is given."""
     connection = http.client.HTTPConnection(*server, timeout=30)
     try:
         data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
         headers = {"content-type": "application/json"} if data else {}
-        if token is not None:
-            headers["cookie"] = f"{COOKIE}={token}"
+        cookies = [f"{COOKIE}={token}"] if token is not None else []
+        if server in VISITOR:
+            cookies.append(f"{VISITOR_COOKIE}={VISITOR[server]}")
+        if cookies:
+            headers["cookie"] = "; ".join(cookies)
         connection.request(method, path, body=data, headers=headers)
         response = connection.getresponse()
+        for header in response.headers.get_all("set-cookie") or []:
+            name, _, rest = header.partition("=")
+            if name == VISITOR_COOKIE:
+                VISITOR[server] = rest.split(";")[0]
         raw = response.read()
         return response.status, json.loads(raw) if raw.startswith((b"{", b"[")) else raw
     finally:
@@ -393,11 +407,9 @@ def test_the_public_demo_shows_placeholder_rates_and_keeps_no_card(demo: tuple[s
     assert priced["card"]["placeholder"] is True
     # Placeholders 10 at no grade and 9 at B: 0.5 × 10 ÷ 60 + 0.5 × 9 ÷ 60 = 0.158333..., shown 0.16.
     assert (priced["cost_per_piece"], priced["cost_for_volume"]) == ("0.16", "158.33")
-    db = sqlite3.connect(tmp_path / "demo.db")
-    try:
-        assert db.execute("SELECT COUNT(*) FROM rate_card").fetchone() == (0,)
-    finally:
-        db.close()
+    # Nothing is kept: the demo does not even open the database file it was given.
+    assert not (tmp_path / "demo.db").exists()
+    assert call(demo, "GET", "/api/rate-card")[1]["card"]["placeholder"] is True
 
 
 # Exports of a front-door answer: the cost lines go only to a session that may see rates, and are absent otherwise.

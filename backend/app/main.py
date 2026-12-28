@@ -2,6 +2,9 @@
 
 import json
 import os
+import tempfile
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -12,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Mount
 
-from app import access, balance_file, costing, exports, front_door, samples
+from app import access, balance_file, costing, demo as demo_copies, exports, front_door, samples
 from app.accounts import COOKIE, Accounts
 from app.accounts import Refused as AccountRefused
 from app.balance import BadRequest, MoveRefused, propose, restation, restation_timed
@@ -21,13 +24,18 @@ from app.gate import Gate
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.staffing import SkillRefused
 from app.storage import Conflict, NotFound, StaleCard, Storage, _now
+from app.storage import Full as StorageFull
 from app.takt import Refused, takt
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 # The database file. ALB_SAM_DB moves it, as the browser tests do to start from an empty one.
 DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "alb-sam.db"
-# Demo mode (SPEC D1, S7): set ALB_SAM_DEMO=1 for the public demo. The cost view then shows placeholder rates, labelled
-# as placeholders on the page and in the exports, and a rate card is never kept; a real install starts with no card.
+# Demo mode (SPEC D1, S7): set ALB_SAM_DEMO=1 for the hosted public demo. Each visitor then works on a private copy,
+# made with the two samples and discarded when idle (app/demo.py); nothing is kept, ALB_SAM_DB is not read, and the
+# install's own settings live in a temporary file beside the copies. The gate answers any client by any Host
+# (app/gate.py); team mode, sign-in and accounts are refused (app/access.py, DEMO_REFUSED). The cost view shows
+# placeholder rates, labelled as placeholders on the page and in the exports, and a rate card is never kept; a real
+# install starts with no card.
 DEMO_ENV = "ALB_SAM_DEMO"
 # Who may call each route is app/access.py's one table, checked before every route by the guard below; who sees rates
 # and costs is its entry for the rate card (access.may_see_rates). Who is calling: in solo mode, the default, the one
@@ -40,18 +48,32 @@ MAX_ACCOUNT_BODY = 16 * 1024
 
 
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None,
-               session_seconds: float | None = None, first_wait_seconds: float | None = None) -> FastAPI:
-    storage = Storage(db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
+               session_seconds: float | None = None, first_wait_seconds: float | None = None,
+               demo_idle_seconds: float = demo_copies.IDLE_SECONDS, demo_cap: int = demo_copies.MAX_VISITORS,
+               demo_root: Path | None = None,
+               demo_read_only_idle_seconds: float = demo_copies.READ_ONLY_IDLE_SECONDS,
+               demo_copy_bytes: int = demo_copies.MAX_COPY_BYTES) -> FastAPI:
+    """The app. In demo mode db_path is not read: every visitor's copy, and the install's own settings, are temporary
+    files in a new folder under demo_root (the system's temporary folder when None), removed when the app stops."""
+    if demo is None:
+        demo = os.environ.get(DEMO_ENV) == "1"
+    copies = (demo_copies.Visitors(Path(tempfile.mkdtemp(prefix="alb-sam-demo-", dir=demo_root)), demo_idle_seconds,
+                                   demo_cap, read_only_idle_seconds=demo_read_only_idle_seconds,
+                                   copy_bytes=demo_copy_bytes) if demo else None)
+    storage = Storage(copies.folder / "install.db" if copies else
+                      db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
     accounts = Accounts(storage.path, **{name: value for name, value in (("session_seconds", session_seconds),
                                                                          ("first_wait_seconds", first_wait_seconds))
                                          if value is not None})
-    if demo is None:
-        demo = os.environ.get(DEMO_ENV) == "1"
+
+    def store() -> Storage:
+        """Where this request's sequences are: in the public demo the visitor's own copy, else the install's database."""
+        return demo_copies.current() if copies else storage
 
     def current_session(request: Request) -> dict[str, Any] | None:
         """Who is using the app: in solo mode its one user, Admin; in team mode the account the session cookie names
-        while its session lasts, or None before anyone signs in."""
-        if not accounts.team_mode():
+        while its session lasts, or None before anyone signs in. The public demo is always in solo mode."""
+        if demo or not accounts.team_mode():
             return {"mode": "solo", "role": "admin", "name": None}
         return accounts.current(request.cookies.get(COOKIE))
 
@@ -59,23 +81,44 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         """Every route's check, before it runs: the permission table's entry for its method and path (app/access.py)."""
         session = current_session(request)
         request.state.session = session
-        why = access.refusal(session, request.method, request.scope["route"].path)
+        why = access.refusal(session, request.method, request.scope["route"].path, demo)
         if why is not None:
             raise HTTPException(status_code=why[0], detail=why[1])
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # The demo's copies go with the app: its folder is removed when the server stops.
+        try:
+            yield
+        finally:
+            if copies:
+                copies.close()
 
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
     # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
     # app sees may leave the machine (SPEC › Where data goes).
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(guard)],
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(guard)], lifespan=lifespan,
                   telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
                              "auto_configure": False})
+    # In the public demo, each API call on the visitor's own copy (app/demo.py), inside the gate.
+    if copies:
+        app.add_middleware(copies.middleware)
     # Before any route or file: in solo mode only this machine, by localhost on the app's own port; in both modes no
-    # change sent from another site or origin (app/gate.py).
-    app.add_middleware(Gate, team_mode=accounts.team_mode)
+    # change sent from another site or origin (app/gate.py). The public demo answers anyone, with the same refusals.
+    app.add_middleware(Gate, team_mode=(lambda: False) if demo else accounts.team_mode, demo=demo)
 
     @app.exception_handler(SequenceFileError)
     def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(StorageFull)
+    def full(_request: Any, exc: StorageFull) -> JSONResponse:
+        # Only the public demo's copies have a size limit (app/demo.py, MAX_COPY_BYTES); nothing of the write is kept.
+        size = exc.max_bytes / (1024 * 1024)
+        limit = f"{size:g} MB" if size >= 1 else f"{exc.max_bytes // 1024} KB"
+        return JSONResponse(status_code=507, content={
+            "detail": f"this copy of the public demo is full: it holds at most {limit}, so nothing more is kept on it;"
+                      " what is already loaded still opens and balances"})
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -148,7 +191,8 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
 
     @app.put("/api/team")
     async def team(request: Request) -> JSONResponse:
-        # Team mode on, with the Admin's own account named first, or off again (the Admin's). The demo stays solo.
+        # Team mode on, with the Admin's own account named first, or off again (the Admin's). The demo stays solo: the
+        # guard refuses this route there (app/access.py, DEMO_REFUSED).
         body = await json_object(request)
         on = body.get("on")
         if not isinstance(on, bool):
@@ -158,8 +202,6 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
                 raise AccountRefused(409, "team mode is already off")
             accounts.turn_off()
             return signed_out(session_answer({"mode": "solo", "role": "admin", "name": None}))
-        if demo:
-            raise AccountRefused(403, "the public demo stays in solo mode")
         token = await run_in_threadpool(accounts.turn_on, body.get("name"), body.get("password"))
         return signed_in(request, token, session_answer(accounts.current(token)))
 
@@ -189,7 +231,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
 
     @app.get("/api/sequences")
     def sequences() -> list[dict[str, Any]]:
-        return storage.sequences()
+        return store().sequences()
 
     @app.post("/api/sequences")
     async def load(request: Request) -> JSONResponse:
@@ -205,7 +247,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         except UnicodeDecodeError as exc:
             raise SequenceFileError([f"file: not UTF-8 text (byte {exc.start})"]) from exc
         try:
-            data, new = storage.load(text)
+            data, new = store().load(text)
         except Conflict as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return JSONResponse(status_code=201 if new else 200, content=data)
@@ -213,7 +255,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     @app.get("/api/sequences/{key}/{version}")
     def sequence(key: str, version: int) -> Response:
         try:
-            text = storage.file(key, version)
+            text = store().file(key, version)
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return Response(content=text, media_type="application/json")
@@ -235,7 +277,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
 
     def stored(key: str, version: int) -> str:
         try:
-            return storage.file(key, version)
+            return store().file(key, version)
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -296,12 +338,12 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         # then the inputs that restore it. Nothing is kept.
         text = await file_body(request, balance_file.BalanceFileRefused)
         expected = (key, version) if key is not None and version is not None else None
-        return balance_file.read(text, expected, storage.file, NotFound, _now())
+        return balance_file.read(text, expected, store().file, NotFound, _now())
 
     @app.post("/api/samples")
     def load_samples() -> JSONResponse:
         # The two sample t-shirt sequences (app/samples.py), each loaded like any file unless already here.
-        loaded, present = samples.load_samples(storage)
+        loaded, present = samples.load_samples(store())
         return JSONResponse(status_code=201 if loaded else 200, content={"loaded": loaded, "present": present})
 
     @app.post("/api/front-door")

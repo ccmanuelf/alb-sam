@@ -76,6 +76,21 @@ ACTIONS: dict[str, tuple[str, str]] = {
 }
 
 
+# What the public demo refuses to everyone, before the table above is read (SPEC D1): it stays in solo mode, with no
+# accounts and no sign-in, since every visitor works on a private copy that is not kept (app/demo.py).
+DEMO_SOLO = "the public demo stays in solo mode"
+DEMO_NO_ACCOUNTS = "the public demo has no accounts and no sign-in: run the app on your own machine for team mode"
+DEMO_REFUSED: dict[tuple[str, str], str] = {
+    ("POST", "/api/session"): DEMO_NO_ACCOUNTS,
+    ("DELETE", "/api/session"): DEMO_NO_ACCOUNTS,
+    ("PUT", "/api/team"): DEMO_SOLO,
+    ("GET", "/api/accounts"): DEMO_NO_ACCOUNTS,
+    ("POST", "/api/accounts"): DEMO_NO_ACCOUNTS,
+    ("PUT", "/api/accounts/{account_id}"): DEMO_NO_ACCOUNTS,
+    ("PUT", "/api/accounts/{account_id}/password"): DEMO_NO_ACCOUNTS,
+}
+
+
 def least_role(method: str, path: str) -> str | None:
     """The least role that may call a route, by its method and path template; None for a route the table does not
     name, which no one may call (and which stops the app at its start, app/main.py)."""
@@ -104,8 +119,11 @@ def may_see_rates(session: dict[str, Any] | None) -> bool:
     return allows(session, *ACTIONS["see_rates"])
 
 
-def refusal(session: dict[str, Any] | None, method: str, path: str) -> tuple[int, str] | None:
-    """Why a session may not call a route, as a status and a message, or None when it may."""
+def refusal(session: dict[str, Any] | None, method: str, path: str, demo: bool = False) -> tuple[int, str] | None:
+    """Why a session may not call a route, as a status and a message, or None when it may. In the public demo, the
+    routes DEMO_REFUSED names are refused to everyone."""
+    if demo and (method, path) in DEMO_REFUSED:
+        return 403, DEMO_REFUSED[(method, path)]
     if allows(session, method, path):
         return None
     least = least_role(method, path)
@@ -119,8 +137,11 @@ def refusal(session: dict[str, Any] | None, method: str, path: str) -> tuple[int
 
 
 def missing(routes: list[tuple[str, str]]) -> list[str]:
-    """The routes the table does not name, and the entries it holds for no route."""
+    """The routes the table does not name, and the entries it, or the demo's refusals, hold for no route."""
     named = set(PERMISSIONS)
     found = set(routes)
-    return ([f"{method} {path}: no entry in the permission table (app/access.py)" for method, path in sorted(found - named)]
+    demo_only = [f"{method} {path}: refused by the public demo, but no such route"
+                 for method, path in sorted(set(DEMO_REFUSED) - found)]
+    return (demo_only
+            + [f"{method} {path}: no entry in the permission table (app/access.py)" for method, path in sorted(found - named)]
             + [f"{method} {path}: in the permission table, but no such route" for method, path in sorted(named - found)])

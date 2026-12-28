@@ -104,8 +104,17 @@ held, and a disabled account's right password gets the same answer as a wrong on
 its own machine: a request from another address, or one that names the app by anything but localhost, 127.0.0.1 or
 [::1] on its own port, is refused; in both modes a change (POST, PUT, PATCH, DELETE) sent from another site or origin
 is refused (`backend/app/gate.py`). The page hides what a role may not use, and the backend refuses it anyway. The
-public demo stays in solo mode. Accounts and sessions stay in the local database: nothing about them leaves the
-machine.
+public demo stays in solo mode, and refuses sign-in, team mode and the account routes. Accounts and sessions stay in
+the local database: nothing about them leaves the machine.
+The public demo (SPEC D1), in `backend/app/demo.py`, keeps nothing: each visitor gets a private copy, a temporary
+SQLite file named by a random token in an HttpOnly, SameSite=Strict cookie (Secure over https), made on the visitor's
+first API call with the two sample sequences loaded and released, so the front door answers at once. Other visitors
+never see it. A copy with a sequence loaded on it is discarded after 30 minutes unused; a copy only read, after 2
+minutes, and it alone makes room when 200 copies are live; when all 200 hold changes, the demo answers that it is full
+(503) rather than discard one. A copy holds at most 50 MB, and a write past it is refused (507). These are engineering
+choices, reversible in `demo.py`; the copies go when the app stops. A visitor whose copy with changes was discarded
+gets a fresh one, and the page says so. Every screen says "Public demo: nothing is kept. Run and
+export as many times as you like." and that what a visitor loads or types goes to the demo's server.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
@@ -162,7 +171,30 @@ machine: without it, passwords and session cookies cross the network in the clea
 browser sent and sends `X-Forwarded-Proto` and `X-Forwarded-For`, which the backend trusts from 127.0.0.1 only: the
 cookie is then marked Secure, and wrong passwords are counted per real client address. The app ships no proxy.
 
-The loaded sequences, the rate card and the accounts live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
+To host the public demo, build the page and install the backend's runtime dependencies on the host, then start the
+backend with `ALB_SAM_DEMO=1`, bound to the address and port the host gives (here, a `PORT` variable and every
+address, `0.0.0.0`; use whatever your host names):
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ../backend
+uv venv .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements.txt
+ALB_SAM_DEMO=1 .venv/bin/python -m uvicorn --factory app.main:create_app --host 0.0.0.0 --port "$PORT" --workers 1
+```
+
+Keep `--workers 1`: the visitors' copies live in the server process, so a host that sets `WEB_CONCURRENCY` (which
+uvicorn reads as its number of workers) would split them between workers, and a visitor's next call could reach one
+that does not hold their copy.
+
+`ALB_SAM_DEMO=1` is the only setting the demo needs; it does not read `ALB_SAM_DB`. It answers any client by any host
+name, and still refuses a change sent from another site or origin. Behind the host's https proxy, it reads
+`X-Forwarded-Proto` only to mark the visitor cookie Secure. The copies live in a new folder under the system's
+temporary folder, outside the served page.
+
+Outside the public demo, the loaded sequences, the rate card and the accounts live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
 elsewhere. `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of its own, so
 stop your own backend first. The two ports
 are set in `.env.example`: copy it to `.env` at the repository's root to change them.
@@ -203,7 +235,7 @@ balanceo propuesto; un texto que una hoja de cálculo leería como fórmula qued
 fuentes del PDF (Source Sans 3, SIL Open Font License 1.1, `backend/app/fonts/`) no tienen se dibuja como "?" con una
 línea que lo dice. Las pantallas de ingeniería están a un toque (la dirección `#sequences`). Detrás de ellas ya están el lector del archivo de secuencia, una copia exacta del formato del
 [Sequence builder](https://github.com/ccmanuelf/sequence-builder) revisada por una prueba, y la pantalla que carga un archivo de
-secuencia, lo guarda tal como llegó en una base de datos local (`backend/data/alb-sam.db`, solo en tu máquina) y muestra
+secuencia, lo guarda tal como llegó en una base de datos local (`backend/data/alb-sam.db`, solo en tu máquina; en la demostración pública, una copia temporal en su servidor) y muestra
 sus pasos, solo lectura. Para una secuencia abierta, un escenario de turno, descansos, paro planeado, demanda y
 eficiencia planeada (85% salvo que se cambie: las pérdidas de línea más allá de las tolerancias personales, por fatiga y
 por demoras) da el takt (tiempo disponible ÷ demanda) y la línea del ciclo objetivo (takt × eficiencia planeada), en una
@@ -294,8 +326,19 @@ desactivada recibe la misma respuesta que una equivocada. En modo individual la 
 máquina: se rechaza una solicitud desde otra dirección, o que nombre la aplicación con algo distinto de localhost,
 127.0.0.1 o [::1] en su propio puerto; en ambos modos se rechaza un cambio (POST, PUT, PATCH, DELETE) enviado desde
 otro sitio u otro origen (`backend/app/gate.py`). La página oculta lo que un rol no puede usar, y el backend lo rechaza
-de todos modos. La demostración pública se queda en modo individual. Las cuentas y las sesiones se quedan en la base de
-datos local: nada de ellas sale de la máquina.
+de todos modos. La demostración pública se queda en modo individual, y rechaza el inicio de sesión, el modo de equipo y
+las rutas de cuentas. Las cuentas y las sesiones se quedan en la base de datos local: nada de ellas sale de la máquina.
+
+La demostración pública (SPEC D1), en `backend/app/demo.py`, no guarda nada: cada visitante recibe una copia privada,
+un archivo SQLite temporal nombrado por un token al azar en una cookie HttpOnly y SameSite=Strict (Secure por https),
+creada en la primera llamada del visitante a la API con las dos secuencias de muestra cargadas y liberadas, así que la
+puerta de entrada responde de inmediato. Otros visitantes nunca la ven.
+Una copia con una secuencia cargada se descarta tras 30 minutos sin uso; una copia solo leída, tras 2 minutos, y solo
+ella deja lugar cuando hay 200 copias vivas; cuando las 200 tienen cambios, la demostración responde que está llena
+(503) en vez de descartar una. Una copia guarda como máximo 50 MB, y una escritura más allá se rechaza (507). Son
+decisiones de ingeniería, reversibles en `demo.py`; las copias se van cuando la aplicación se detiene. Un visitante
+cuya copia con cambios se descartó recibe una nueva, y la página lo dice. Cada pantalla dice "Demostración pública: no se guarda nada. Calcule y exporte cuantas veces
+quiera." y que lo que un visitante cargue o escriba se envía al servidor de la demostración.
 
 Para compartir una instalación de equipo por la red, ponga en `ALB_SAM_HOST` la dirección donde escuchar (`0.0.0.0`
 para todas las de la máquina) al iniciar el backend, abra la aplicación en http://localhost:8721 en esa máquina y active
@@ -305,6 +348,29 @@ máquina: sin él, las contraseñas y las cookies de sesión cruzan la red en cl
 que envió el navegador y envía `X-Forwarded-Proto` y `X-Forwarded-For`, que el backend acepta solo desde 127.0.0.1: así
 la cookie se marca Secure y las contraseñas equivocadas se cuentan por la dirección real del cliente. La aplicación no
 incluye un proxy.
+
+Para alojar la demostración pública, construya la página e instale las dependencias de ejecución del backend en el
+servidor, y luego inicie el backend con `ALB_SAM_DEMO=1`, ligado a la dirección y el puerto que da el servidor (aquí,
+una variable `PORT` y todas las direcciones, `0.0.0.0`; use lo que su servidor indique):
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ../backend
+uv venv .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements.txt
+ALB_SAM_DEMO=1 .venv/bin/python -m uvicorn --factory app.main:create_app --host 0.0.0.0 --port "$PORT" --workers 1
+```
+
+Deje `--workers 1`: las copias de los visitantes viven en el proceso del servidor, así que un servidor que fije
+`WEB_CONCURRENCY` (que uvicorn lee como su número de procesos) las repartiría entre procesos, y la siguiente llamada de
+un visitante podría llegar a uno que no tiene su copia.
+
+`ALB_SAM_DEMO=1` es el único ajuste que necesita la demostración; no lee `ALB_SAM_DB`. Responde a cualquier cliente con
+cualquier nombre de servidor, y aun así rechaza un cambio enviado desde otro sitio u otro origen. Detrás del proxy https
+del servidor, lee `X-Forwarded-Proto` solo para marcar Secure la cookie del visitante. Las copias viven en una carpeta
+nueva dentro de la carpeta temporal del sistema, fuera de la página servida.
 
 El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
