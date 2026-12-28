@@ -1,13 +1,20 @@
 import type { App } from 'vue'
 import type { Balance, SkillProblem } from '@/lib/api'
 import type { OperatorRow } from '@/lib/staffing'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import { stackedChart } from '@/lib/balance'
 import { asText } from '@/lib/formula'
 import { clearedText, clearGrade, droppedText, skillProblemText, skillRequest, staffed, staffingMath, withoutDropped } from '@/lib/staffing'
 import StationBalance from '@/screens/StationBalance.vue'
+import { setSession } from '@/lib/session'
+import { sessionAs } from './sessionFixture'
+
+// The stations screen offers its hand moves by the session's role (lib/session.ts): a Creator here, who may move steps
+// by hand and may not see rates, so no cost view asks for any.
+beforeEach(() => setSession(sessionAs('creator')))
+afterEach(() => setSession(null))
 
 // Skill, crews and machines on the page (SPEC S6, D6): what it keeps and sends, how it words the backend's refusals,
 // and the math view it builds from the backend's figures. The balance below is the backend's answer for a made-up

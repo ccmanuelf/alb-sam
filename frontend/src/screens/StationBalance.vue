@@ -17,6 +17,7 @@ import { allowed, bundleMath, chartAction, flagText, perBundleText, refusalText,
 import { balanceFileName, fileProblemText, restoredRows } from '@/lib/balanceFile'
 import { actualRequest, emptyActual } from '@/lib/capacity'
 import { droppedText, gradeRows, skillRequest, staffed, withOperator, withoutDropped } from '@/lib/staffing'
+import { useCan } from '@/lib/session'
 import { minutes } from '@/lib/takt'
 import CapacityPanel from '@/screens/CapacityPanel.vue'
 import CostPanel from '@/screens/CostPanel.vue'
@@ -48,6 +49,10 @@ import StaffingPanel from '@/screens/StaffingPanel.vue'
 // it balances another sequence version or one not loaded, and restores this balance's stations, operators and grades,
 // and the scenario above (sent up as `restoreScenario`).
 const props = defineProps<{ sequence: SequenceRef, scenario: TaktInputs | null, title?: string }>()
+// Moving steps by hand, on the chart or the form, and loading a balance file back go through the hand-move route
+// (POST /api/balance/stations); a session that may not call it (lib/session.ts, edit_balance) is offered neither, and
+// the backend refuses the call anyway.
+const mayEdit = useCan('edit_balance')
 const emit = defineEmits<{ balanced: [balance: Balance | null], restoreScenario: [inputs: TaktInputs] }>()
 const { t, locale } = useI18n()
 // Element ids of this screen's own, so two models on one page never share one.
@@ -156,7 +161,7 @@ function propose() {
 
 // One move, from the form or from the chart, through the backend's route.
 function send(opId: string, to: number) {
-  if (!balance.value || !props.scenario)
+  if (!mayEdit.value || !balance.value || !props.scenario)
     return
   const scenario = props.scenario
   const stations = balance.value.stations.map(station => station.op_ids)
@@ -177,7 +182,7 @@ function move() {
 }
 
 function picked(column: number, layer: number | null) {
-  if (!balance.value || pending.value)
+  if (!mayEdit.value || !balance.value || pending.value)
     return
   const action = chartAction(balance.value, selected.value, column, layer)
   if (action.kind === 'select')
@@ -217,7 +222,7 @@ async function pickedBalance(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file)
+  if (!file || !mayEdit.value)
     return
   fileProblems.value = []
   fileFailure.value = []
@@ -345,7 +350,7 @@ watch(shown, (now) => {
         <IconLayoutColumns class="ic" aria-hidden="true" />{{ balance ? t('balance.again') : t('balance.propose') }}
       </button>
       <input ref="balancePicker" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="balance-file-input" @change="pickedBalance">
-      <button type="button" class="obtn" data-testid="balance-file-load" @click="balancePicker?.click()">
+      <button v-if="mayEdit" type="button" class="obtn" data-testid="balance-file-load" @click="balancePicker?.click()">
         <IconFileImport class="ic" aria-hidden="true" />{{ t('balanceFile.load') }}
       </button>
     </div>
@@ -373,7 +378,7 @@ watch(shown, (now) => {
 
       <figure class="max-w-3xl" data-testid="balance-chart">
         <ChartCanvas stacked :labels="chart.labels" :series="chart.series" :selected-segment="chart.selectedSegment" :bad-indexes="chart.badIndexes" :lines="chart.lines" :axis-label="t('balance.chart.axis')" :ariaLabel="chart.ariaLabel" @pick="picked" />
-        <p class="mt-2 text-label font-normal" role="status" data-testid="chart-selection">
+        <p v-if="mayEdit" class="mt-2 text-label font-normal" role="status" data-testid="chart-selection">
           {{ selected ? t('balance.chart.selected', { step: selected, n: stationOf.get(selected) }) : t('balance.chart.howToMove') }}
         </p>
         <figcaption>
@@ -392,7 +397,7 @@ watch(shown, (now) => {
         </ul>
       </div>
 
-      <form class="max-w-3xl" data-testid="move-form" @submit.prevent="move">
+      <form v-if="mayEdit" class="max-w-3xl" data-testid="move-form" @submit.prevent="move">
         <h3 class="mb-2 text-heading-3">{{ t('balance.moveHeading') }}</h3>
         <p class="mb-2 text-subtle-foreground">{{ t('balance.moveFormHelp') }}</p>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">

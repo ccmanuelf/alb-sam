@@ -3,8 +3,8 @@
 The SPEC's known-answer table holds no cost answer, so the lines here are made-up illustrations, worked by hand from
 the rules in app/costing.py: post-balance minutes = (people on the line) × (60 ÷ line output per hour), split over each
 operator's steps by their share of its time and the level each is worked at; cost per piece = Σ (minutes at a level ×
-its rate per hour ÷ 60). The rates are made up too. Who may see rates is simulated through the seam itself
-(app/main.py, current_session), as team mode will set it.
+its rate per hour ÷ 60). The rates are made up too. Who may see rates is tested in team mode, signed in as each role
+(tests/test_team.py, team_up), and in solo mode, whose one user is Admin.
 """
 
 import csv
@@ -26,10 +26,12 @@ import uvicorn
 from fastapi.routing import APIRoute
 from openpyxl import load_workbook
 
-from app import costing, main
+from app import access, costing, main
+from app.accounts import COOKIE
 from app.exports import WORDS
 from tests.test_balance import sequence, step
 from tests.test_exports import pdf_text
+from tests.test_team import team_up
 
 # Shift 60 min, no breaks or downtime, 1000 pieces: the volume is the demand.
 SCENARIO = {"shift_min": 60, "breaks_min": 0, "downtime_min": 0, "demand_pieces": 1000, "efficiency_pct": 100,
@@ -73,11 +75,15 @@ def demo(site: Path, tmp_path: Path) -> Iterator[tuple[str, int]]:
         yield address
 
 
-def call(server: tuple[str, int], method: str, path: str, body: Any = None) -> tuple[int, Any]:
+def call(server: tuple[str, int], method: str, path: str, body: Any = None, token: str | None = None) -> tuple[int, Any]:
+    """A call as the solo Admin, or, in team mode, as the account whose session token is given."""
     connection = http.client.HTTPConnection(*server, timeout=30)
     try:
         data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
-        connection.request(method, path, body=data, headers={"content-type": "application/json"} if data else {})
+        headers = {"content-type": "application/json"} if data else {}
+        if token is not None:
+            headers["cookie"] = f"{COOKIE}={token}"
+        connection.request(method, path, body=data, headers=headers)
         response = connection.getresponse()
         raw = response.read()
         return response.status, json.loads(raw) if raw.startswith((b"{", b"[")) else raw
@@ -279,51 +285,56 @@ def test_a_level_with_minutes_and_no_rate_is_named_and_no_cost_is_given(fresh: t
         "missing_rates", ["B"], None, None)
 
 
-@pytest.mark.parametrize(("role", "may"), [("reader", False), ("creator", False), ("poweruser", True), ("admin", True)])
+ROLES_MAY = [("reader", False), ("creator", False), ("poweruser", True), ("admin", True)]
+
+
+@pytest.mark.parametrize(("role", "may"), ROLES_MAY)
 def test_only_a_poweruser_or_an_admin_may_see_rates(role: str, may: bool) -> None:
-    assert main.may_see_rates({"mode": "team", "role": role}) is may
+    assert access.may_see_rates({"mode": "team", "role": role, "name": role}) is may
+    assert access.may_see_rates(None) is False
 
 
 def test_solo_mode_is_admin(fresh: tuple[str, int]) -> None:
-    assert call(fresh, "GET", "/api/session") == (200, {"mode": "solo", "role": "admin"})
+    status, answer = call(fresh, "GET", "/api/session")
+    assert (status, answer["mode"], answer["role"], answer["may"]["see_rates"]) == (200, "solo", "admin", True)
 
 
 @pytest.mark.parametrize("role", ["reader", "creator"])
-def test_a_session_that_may_not_see_rates_is_refused_and_nothing_is_kept(
-        fresh: tuple[str, int], monkeypatch: pytest.MonkeyPatch, role: str) -> None:
+def test_a_session_that_may_not_see_rates_is_refused_and_nothing_is_kept(fresh: tuple[str, int], role: str) -> None:
     call(fresh, "POST", "/api/rate-card", CARD)
     request = two_stations(fresh)
-    monkeypatch.setattr(main, "current_session", lambda: {"mode": "team", "role": role})
+    tokens = team_up(fresh)
+    refused = {"detail": f"only a PowerUser or an Admin may do this; this session is a {access.NAMES[role]}"}
     for method, path, body in (("GET", "/api/rate-card", None), ("POST", "/api/rate-card", {**CARD, "currency": "x"}),
                                ("POST", "/api/cost", request)):
-        status, answer = call(fresh, method, path, body)
-        assert status == 403, path
-        assert answer == {"detail": main.NOT_RATES}
-    monkeypatch.undo()
-    assert call(fresh, "GET", "/api/rate-card")[1]["card"]["currency"] == "units"
+        status, answer = call(fresh, method, path, body, token=tokens[role])
+        assert (status, answer) == (403, refused), path
+    assert call(fresh, "GET", "/api/rate-card", token=tokens["poweruser"])[1]["card"]["currency"] == "units"
 
 
 # What would show a rate or a cost in an answer: the card's made-up rates and currency, and the cost view's own fields.
 RATE_MARKS = ("4321", "1234", "units", "cost_per_piece", "cost_for_volume", "post_balance", "rate_card")
 
 
-@pytest.mark.parametrize(("role", "may"), [("creator", False), ("admin", True)])
-def test_no_other_route_returns_a_rate(fresh: tuple[str, int], monkeypatch: pytest.MonkeyPatch, site: Path,
-                                       tmp_path: Path, role: str, may: bool) -> None:
+@pytest.mark.parametrize(("role", "may"), ROLES_MAY)
+def test_no_other_route_returns_a_rate(fresh: tuple[str, int], site: Path, tmp_path: Path, role: str,
+                                       may: bool) -> None:
     # Only the rate card and cost routes return a rate or a cost, and the front door's exports carry the cost lines,
-    # only for a session that may see rates. Every other route is called here, for a role that may and one that may
-    # not, and none carries a rate or a cost; the check fails if a route is added and not called here.
+    # only for a session that may see rates. Every other route is called here, in team mode signed in as each role,
+    # and none carries a rate or a cost, whether the role may call it or is refused; the check fails if a route is
+    # added and not called here.
     assert call(fresh, "POST", "/api/rate-card", first_card("units", [{"level": None, "per_hour": 4321.5},
                                                                       {"level": "B", "per_hour": 1234.25}]))[0] == 201
     request = two_stations(fresh)
     ref = line(fresh, "cost-door", [step("S1", "manual", 0.5, []), step("S2", "manual", 0.4, ["S1"])], "released")
     door = {"sequence": ref, "people_present": 2, "scenario": {**SCENARIO, "demand_pieces": 100}}
     file = call(fresh, "POST", "/api/balance/file", request)[1]
-    monkeypatch.setattr(main, "current_session", lambda: {"mode": "team", "role": role})
+    tokens = team_up(fresh)
+    token = tokens[role]
     called = {("GET", "/api/health"), ("GET", "/api/session")}
     answers: dict[str, Any] = {
-        "GET /api/health": call(fresh, "GET", "/api/health"),
-        "GET /api/session": call(fresh, "GET", "/api/session"),
+        "GET /api/health": call(fresh, "GET", "/api/health", token=token),
+        "GET /api/session": call(fresh, "GET", "/api/session", token=token)[1]["role"],
     }
     for method, path, url, body in (
             ("GET", "/api/sequences", "/api/sequences", None),
@@ -336,9 +347,12 @@ def test_no_other_route_returns_a_rate(fresh: tuple[str, int], monkeypatch: pyte
             ("POST", "/api/balance/file", "/api/balance/file", request),
             ("POST", "/api/balance/file/read", "/api/balance/file/read?key=cost-two&version=1",
              json.dumps(file).encode()),
-            ("POST", "/api/front-door", "/api/front-door", door)):
-        status, answer = call(fresh, method, url, body)
-        assert status == (201 if (method, path) in {("POST", "/api/sequences"), ("POST", "/api/samples")} else 200), path
+            ("POST", "/api/front-door", "/api/front-door", door),
+            ("GET", "/api/accounts", "/api/accounts", None)):
+        status, answer = call(fresh, method, url, body, token=token)
+        allowed = access.allows({"role": role}, method, path)
+        made = (method, path) in {("POST", "/api/sequences"), ("POST", "/api/samples")}
+        assert status == ((201 if made else 200) if allowed else 403), path
         called.add((method, path))
         answers[f"{method} {path}"] = answer
     for name, answer in answers.items():
@@ -348,7 +362,7 @@ def test_no_other_route_returns_a_rate(fresh: tuple[str, int], monkeypatch: pyte
     # The front door's exports, every kind in each language: the cost lines only for a role that may see rates.
     for kind in ("csv", "xlsx", "pdf"):
         for lang in ("en", "es"):
-            shown = export_text(front_export(fresh, ref, kind, lang), kind)
+            shown = export_text(front_export(fresh, ref, kind, lang, token), kind)
             words = WORDS[lang]
             carried = [mark for mark in ("4321", "units", words["card"], words["cost_piece"], words["cost_volume"],
                                          words["post_balance"]) if mark in shown]
@@ -356,10 +370,14 @@ def test_no_other_route_returns_a_rate(fresh: tuple[str, int], monkeypatch: pyte
                                 words["post_balance"]] if may else []), (kind, lang)
     called.add(("GET", "/api/front-door/export/{kind}"))
 
-    # Every route of the app is called above, or is one of the rate card and cost routes, which refuse such a role.
+    # Every route of the app is called above, or is one of the rate card and cost routes, which refuse such a role, or
+    # one of the account routes, which answer a session or an account and nothing else (tests/test_team.py).
     app = main.create_app(site, db_path=tmp_path / "routes.db")
     routes = {(method, route.path) for route in app.routes if isinstance(route, APIRoute) for method in route.methods}
-    assert routes - called == {("GET", "/api/rate-card"), ("POST", "/api/rate-card"), ("POST", "/api/cost")}
+    assert routes - called == {("GET", "/api/rate-card"), ("POST", "/api/rate-card"), ("POST", "/api/cost"),
+                               ("POST", "/api/session"), ("DELETE", "/api/session"), ("PUT", "/api/team"),
+                               ("POST", "/api/accounts"), ("PUT", "/api/accounts/{account_id}"),
+                               ("PUT", "/api/accounts/{account_id}/password")}
 
 
 def test_the_public_demo_shows_placeholder_rates_and_keeps_no_card(demo: tuple[str, int], tmp_path: Path) -> None:
@@ -384,11 +402,11 @@ def test_the_public_demo_shows_placeholder_rates_and_keeps_no_card(demo: tuple[s
 
 # Exports of a front-door answer: the cost lines go only to a session that may see rates, and are absent otherwise.
 
-def front_export(server: tuple[str, int], ref: dict[str, Any], kind: str, lang: str) -> bytes:
+def front_export(server: tuple[str, int], ref: dict[str, Any], kind: str, lang: str, token: str | None = None) -> bytes:
     # Demand 100 in 60 min: a target cycle of 0.6 min, which S1 0.5 and S2 0.4 each stay within, one station each.
     query = urlencode({"key": ref["key"], "version": 1, "people_present": 2, **SCENARIO, "demand_pieces": 100,
                        "lang": lang})
-    status, body = call(server, "GET", f"/api/front-door/export/{kind}?{query}")
+    status, body = call(server, "GET", f"/api/front-door/export/{kind}?{query}", token=token)
     assert status == 200
     return body if isinstance(body, bytes) else json.dumps(body).encode()
 
@@ -404,8 +422,7 @@ def export_text(raw: bytes, kind: str) -> str:
 
 @pytest.mark.parametrize("lang", ["en", "es"])
 @pytest.mark.parametrize("kind", ["csv", "xlsx", "pdf"])
-def test_exports_carry_costs_only_for_a_session_that_may_see_rates(
-        fresh: tuple[str, int], monkeypatch: pytest.MonkeyPatch, kind: str, lang: str) -> None:
+def test_exports_carry_costs_only_for_a_session_that_may_see_rates(fresh: tuple[str, int], kind: str, lang: str) -> None:
     words = WORDS[lang]
     call(fresh, "POST", "/api/rate-card", first_card("units", [{"level": None, "per_hour": 12}]))
     # Released, so the front door answers for it: S1 0.5 and S2 0.4 min, one operator at 100% at each.
@@ -419,12 +436,14 @@ def test_exports_carry_costs_only_for_a_session_that_may_see_rates(
         assert f"{words['cost_piece']},0.2," in shown and f"{words['cost_volume']},20," in shown
     else:
         assert mark("0.20") in shown and mark("20.00") in shown
-    monkeypatch.setattr(main, "current_session", lambda: {"mode": "team", "role": "creator"})
-    hidden = export_text(front_export(fresh, ref, kind, lang), kind)
-    for label in (words["card"], words["currency"], words["cost_piece"], words["cost_volume"], words["post_balance"],
-                  "units"):
-        assert label not in hidden, label
-    assert words["takt"] in hidden
+    tokens = team_up(fresh)
+    assert export_text(front_export(fresh, ref, kind, lang, tokens["poweruser"]), kind) == shown
+    for role in ("creator", "reader"):
+        hidden = export_text(front_export(fresh, ref, kind, lang, tokens[role]), kind)
+        for label in (words["card"], words["currency"], words["cost_piece"], words["cost_volume"],
+                      words["post_balance"], "units"):
+            assert label not in hidden, (role, label)
+        assert words["takt"] in hidden
 
 
 def test_an_export_names_placeholder_rates_in_the_demo(demo: tuple[str, int]) -> None:

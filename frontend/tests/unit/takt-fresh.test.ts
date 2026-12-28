@@ -1,7 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import SequenceList from '@/screens/SequenceList.vue'
+import { setSession } from '@/lib/session'
+import { SOLO } from './sessionFixture'
+
+// The engineer screens and the front door show each control by the session's role (lib/session.ts), as the app reads it
+// at its start: solo mode's one user, Admin, here.
+beforeEach(() => setSession(SOLO))
+afterEach(() => setSession(null))
 
 // The takt scenario belongs to the opened sequence: opening another one starts it fresh, not with the last one's
 // inputs. The real SequenceList and TaktScenario are mounted with Vue; only fetch is replaced, answering with two

@@ -76,12 +76,36 @@ efficiency applied. The page has one rate card editor, below the balances, for e
 each model's cost view again. The card names its currency as text you type, none assumed; saving a change keeps the
 next version in the local database, whose triggers refuse to edit, remove or replace a saved one, and a save made from
 a version that is no longer the newest (another tab saved since) is refused, naming the newest, so it never undoes
-that save. Costs are worked exactly and shown rounded half up to 2 decimals, with the math one tap away. Only a PowerUser or an Admin sees rates and costs (one check in the backend,
-`may_see_rates`, and one on the page, `maySeeRates`); run on your own machine the app is in solo mode, where the one
-user is Admin, and team mode's roles come in a later piece. The front door's exports carry the cost lines only for a
+that save. Costs are worked exactly and shown rounded half up to 2 decimals, with the math one tap away. Only a PowerUser or an Admin sees rates and costs (the permission table's entry
+for the rate card, `may_see_rates` in `backend/app/access.py`, and on the page `maySeeRates`). The front door's exports carry the cost lines only for a
 user who may see rates; they price the proposed balance, the people it needs, and their cost lines say so. Set `ALB_SAM_DEMO=1` for the public demo: the cost view then shows placeholder rates, made up
 and labelled as placeholders on the page and in the exports, and keeps no card; a real install starts with no rates
 and the view asks for them. Calculator limits (SPEC S8) come in a later piece.
+Team mode and roles (SPEC S7, D5, AC7), in `backend/app/access.py` and `backend/app/accounts.py`, the same rules as
+the Sequence builder's. In solo mode, the default, the app runs on its user's own machine with no sign-in, and that one
+user is Admin. One permission table maps every route to the least of four roles that may call it, checked before the
+route runs: a Reader opens the loaded sequences and reviews the front door's answer (its balance, people, capacity
+and chart) and its exports, which carry no rate for a Reader; a Creator also loads sequences (a file or the two
+samples), sets scenarios, has stations proposed, moves steps by hand and loads a balance file back; a PowerUser also
+sees and edits the rate card and the cost view; an Admin also manages accounts and turns team mode on or off. The app
+does not start while a route has no entry in the table, or while a route is one its guard can't check. On the
+engineer screens an Admin presses "Set up team mode", names their own account and password so they are not locked
+out, then creates accounts with a role, changes roles, resets passwords and disables accounts, which are never
+deleted; the last enabled Admin keeps the role. A password is the only factor, so it has at least 15 characters (NIST
+SP 800-63B-4, §3.1.1.2, https://pages.nist.gov/800-63-4/sp800-63b.html, retrieved 2026-12-27) and is kept only as a
+salted scrypt hash from Python's standard library, at N = 2^14, r = 8, p = 1 (the interactive-login parameters of
+Percival's scrypt paper, https://www.tarsnap.com/scrypt/scrypt.pdf, retrieved 2026-12-28), compared in constant time.
+A sign-in starts a server-side session, kept only as its SHA-256, in an HttpOnly, SameSite=Strict cookie, Secure when
+the app is served over https; it lasts 12 hours or until sign-out. Wrong passwords are counted per name and client
+address: after 3 for one name from one address, or 10 from one address across names, each further try from that
+address waits 2 seconds, doubling, at most 5 minutes, and a count is forgotten an hour after its last wrong try (the
+Sequence builder's engineering choices, reversible in `accounts.py`). A right password from another address is not
+held, and a disabled account's right password gets the same answer as a wrong one. In solo mode the app answers only
+its own machine: a request from another address, or one that names the app by anything but localhost, 127.0.0.1 or
+[::1] on its own port, is refused; in both modes a change (POST, PUT, PATCH, DELETE) sent from another site or origin
+is refused (`backend/app/gate.py`). The page hides what a role may not use, and the backend refuses it anyway. The
+public demo stays in solo mode. Accounts and sessions stay in the local database: nothing about them leaves the
+machine.
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
@@ -130,7 +154,15 @@ npm run build
 npm run backend
 ```
 
-The loaded sequences and the rate card live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
+To share a team install over the network, set `ALB_SAM_HOST` to the address to listen on (`0.0.0.0` for every address
+of the machine) when starting the backend, open the app at http://localhost:8721 on that machine and turn team mode on
+there; until then it answers other machines nothing, and it answers them nothing again once team mode is off. Put
+https in front of it, with a reverse proxy of your choice on the same machine, before anyone signs in from another
+machine: without it, passwords and session cookies cross the network in the clear. The proxy keeps the Host header the
+browser sent and sends `X-Forwarded-Proto` and `X-Forwarded-For`, which the backend trusts from 127.0.0.1 only: the
+cookie is then marked Secure, and wrong passwords are counted per real client address. The app ships no proxy.
+
+The loaded sequences, the rate card and the accounts live in `backend/data/alb-sam.db`, on your machine only; set `ALB_SAM_DB` to keep the file
 elsewhere. `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of its own, so
 stop your own backend first. The two ports
 are set in `.env.example`: copy it to `.env` at the repository's root to change them.
@@ -229,11 +261,50 @@ parte de cada operario va a los niveles de sus pasos según su parte de su tiemp
 nivel × su tarifa ÷ 60), sin aplicar la eficiencia planeada. La tarjeta nombra su moneda como texto que usted escribe,
 sin suponer ninguna; guardar un cambio conserva la versión siguiente en la base de datos local, cuyos disparadores se
 niegan a editar o quitar una guardada. Los costos se calculan exactos y se muestran redondeados a 2 decimales, la mitad hacia arriba, con el
-cálculo a un toque. Solo un PowerUser o un Admin ve tarifas y costos (una revisión en el backend, `may_see_rates`, y una
-en la página, `maySeeRates`); en su propia máquina la aplicación está en modo individual, donde el único usuario es
-Admin, y los roles del modo de equipo vienen en una parte posterior. Las exportaciones de la pantalla de inicio llevan
+cálculo a un toque. Solo un PowerUser o un Admin ve tarifas y costos (la entrada de la tabla de permisos para la tarjeta de
+tarifas, `may_see_rates` en `backend/app/access.py`, y en la página `maySeeRates`). Las exportaciones de la pantalla de inicio llevan
 las líneas de costo solo para un usuario que puede ver tarifas. Con `ALB_SAM_DEMO=1`, para la demostración pública, la
 vista de costo muestra tarifas de ejemplo, inventadas y señaladas como tales en la página y en las exportaciones, y no
 guarda ninguna tarjeta; una instalación real empieza sin tarifas y la vista las pide. Los límites de las calculadoras
-(SPEC S8) vienen en una parte posterior. El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
+(SPEC S8) vienen en una parte posterior.
+
+El modo de equipo y los roles (SPEC S7, D5, AC7) están en `backend/app/access.py` y `backend/app/accounts.py`, con las
+mismas reglas que el Sequence builder. En modo individual, el predeterminado, la aplicación corre en la máquina de su
+usuario sin inicio de sesión, y ese único usuario es Admin. Una sola tabla de permisos asigna a cada ruta el menor de
+cuatro roles que puede llamarla, y se revisa antes de que la ruta corra: un Lector abre las secuencias cargadas y revisa
+la respuesta de la puerta de entrada (su balanceo, las personas, la capacidad y la gráfica) y sus exportaciones, que no
+llevan tarifas para un Lector; un Creador además carga secuencias (un archivo o las dos muestras), fija escenarios,
+pide la propuesta de estaciones, mueve pasos a mano y carga de nuevo un archivo de balanceo; un PowerUser además ve y
+edita la tarjeta de tarifas y la vista de costo; un Admin además administra las cuentas y activa o desactiva el modo de
+equipo. La aplicación no arranca mientras una ruta no tenga entrada en la tabla, o sea una que su revisión no puede
+cubrir. En las pantallas de ingeniería un Admin pulsa "Configurar el modo de equipo", nombra su propia cuenta y
+contraseña para no quedarse fuera, y luego crea cuentas con un rol, cambia roles, restablece contraseñas y desactiva
+cuentas, que nunca se borran; el último Admin activo conserva el rol. La contraseña es el único factor, así que tiene
+al menos 15 caracteres (NIST SP 800-63B-4, §3.1.1.2, https://pages.nist.gov/800-63-4/sp800-63b.html, consultado el
+2026-12-27) y se guarda solo como hash scrypt con sal, de la biblioteca estándar de Python, con N = 2^14, r = 8, p = 1
+(los parámetros para inicio de sesión interactivo del artículo de Percival sobre scrypt,
+https://www.tarsnap.com/scrypt/scrypt.pdf, consultado el 2026-12-28), comparado en tiempo constante. Iniciar sesión abre
+una sesión del lado del servidor, guardada solo como su SHA-256, en una cookie HttpOnly y SameSite=Strict, Secure
+cuando la aplicación se sirve por https; dura 12 horas o hasta cerrar sesión. Las contraseñas equivocadas se cuentan
+por nombre y dirección del cliente: tras 3 para un nombre desde una dirección, o 10 desde una dirección entre todos los
+nombres, cada intento siguiente desde esa dirección espera 2 segundos, el doble cada vez, hasta 5 minutos, y una cuenta
+se olvida una hora después de su último intento equivocado (decisiones de ingeniería del Sequence builder, reversibles
+en `accounts.py`). Una contraseña correcta desde otra dirección no espera, y la contraseña correcta de una cuenta
+desactivada recibe la misma respuesta que una equivocada. En modo individual la aplicación solo responde a su propia
+máquina: se rechaza una solicitud desde otra dirección, o que nombre la aplicación con algo distinto de localhost,
+127.0.0.1 o [::1] en su propio puerto; en ambos modos se rechaza un cambio (POST, PUT, PATCH, DELETE) enviado desde
+otro sitio u otro origen (`backend/app/gate.py`). La página oculta lo que un rol no puede usar, y el backend lo rechaza
+de todos modos. La demostración pública se queda en modo individual. Las cuentas y las sesiones se quedan en la base de
+datos local: nada de ellas sale de la máquina.
+
+Para compartir una instalación de equipo por la red, ponga en `ALB_SAM_HOST` la dirección donde escuchar (`0.0.0.0`
+para todas las de la máquina) al iniciar el backend, abra la aplicación en http://localhost:8721 en esa máquina y active
+ahí el modo de equipo; hasta entonces no responde nada a otras máquinas, y tampoco una vez desactivado. Ponga https
+delante, con un proxy inverso de su elección en la misma máquina, antes de que alguien inicie sesión desde otra
+máquina: sin él, las contraseñas y las cookies de sesión cruzan la red en claro. El proxy conserva el encabezado Host
+que envió el navegador y envía `X-Forwarded-Proto` y `X-Forwarded-For`, que el backend acepta solo desde 127.0.0.1: así
+la cookie se marca Secure y las contraseñas equivocadas se cuentan por la dirección real del cliente. La aplicación no
+incluye un proxy.
+
+El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

@@ -102,12 +102,21 @@ def load_examples() -> list[tuple[str, str, dict[str, str]]]:
             for name, example in guide(language)["sections"]["load"]["examples"].items()]
 
 
+# The sections whose feature works nothing out, so they hold no worked example.
+NO_CALCULATION = {"team"}
+
+
 def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
         assert list(sections) == ["frontDoor", "load", "takt", "stations", "skill", "capacity", "cost", "bundles", "models",
-                                 "file"]
+                                 "file", "team"]
         for key, section in sections.items():
+            # Team mode and roles works nothing out, so it has no calculation to give a worked example of (CLAUDE.md ›
+            # User Guide: the calculation underneath, wherever one is involved).
+            if key in NO_CALCULATION:
+                assert section["examples"] == {}, f"{language}: the {key} section has an example with nothing to run"
+                continue
             assert section["examples"], f"{language}: the {key} section has no worked example"
             for example in section["examples"].values():
                 assert example["source"].strip(), f"{language}: a {key} example names no source"

@@ -1,11 +1,18 @@
 import type { Balance } from '@/lib/api'
 import type { App } from 'vue'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import { chartAction, flagText, fractionValue, refusalText, segmentOf, stackedChart } from '@/lib/balance'
 import { layerAt } from '@/lib/stack'
 import StationBalance from '@/screens/StationBalance.vue'
+import { setSession } from '@/lib/session'
+import { sessionAs } from './sessionFixture'
+
+// The stations screen offers its hand moves by the session's role (lib/session.ts): a Creator here, who may move steps
+// by hand and may not see rates, so no cost view asks for any.
+beforeEach(() => setSession(sessionAs('creator')))
+afterEach(() => setSession(null))
 
 // What the stations screen shows of the backend's balance, and what it sends. The balance below is made up from the
 // backend's answer for the shared example file product-2-v1 at a target cycle of 0.80 min, with its step per bundle,
@@ -278,5 +285,34 @@ describe('the stations screen', () => {
     await click(1, 0.3)
     await click(2, 0.1)
     expect((moves(sent)[1]!.body as { move: unknown }).move).toEqual({ op_id: 'S20', to: 3 })
+  })
+
+  // The hand moves follow the session answer's edit_balance (POST /api/balance/stations, a Creator's in
+  // backend/app/access.py). A Reader may see the stations and not change them: no move form, no chart moves, no
+  // balance file to load back.
+  it('shows a Reader the stations and offers no hand move, on the chart or the form', async () => {
+    setSession(sessionAs('reader'))
+    const sent: { path: string, body: unknown }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      sent.push({ path, body: JSON.parse(String(init?.body)) })
+      return new Response(JSON.stringify(balance), { status: 200 })
+    }))
+    i18n.global.locale.value = 'en'
+    const host = document.createElement('div')
+    document.body.append(host)
+    mounted = createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs })
+    mounted.use(i18n).mount(host)
+    host.querySelector<HTMLButtonElement>('[data-testid="propose"]')!.click()
+    await settle()
+    expect([...host.querySelectorAll('[data-testid="station-total"]')].map(el => el.textContent)).toEqual(['Station 1: 0.41 min', 'Station 2: 0.6 min'])
+    expect(host.querySelector('[data-testid="move-form"]')).toBeNull()
+    expect(host.querySelector('[data-testid="chart-selection"]')).toBeNull()
+    expect(host.querySelector('[data-testid="balance-file-load"]')).toBeNull()
+    zrHandlers.click!({ offsetX: 0, offsetY: 0.3 })
+    await settle()
+    zrHandlers.click!({ offsetX: 1, offsetY: 0.9 })
+    await settle()
+    expect(host.querySelector('tr.chosen')).toBeNull()
+    expect(moves(sent)).toHaveLength(0)
   })
 })

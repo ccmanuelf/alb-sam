@@ -9,9 +9,11 @@ import { api, ApiError } from '@/lib/api'
 import { modelSummary } from '@/lib/balance'
 import { gradesOf } from '@/lib/cost'
 import { provideRateCard } from '@/lib/rateCard'
+import { useCan } from '@/lib/session'
 import RateCardEditor from '@/screens/RateCardEditor.vue'
 import StationBalance from '@/screens/StationBalance.vue'
 import TaktScenario from '@/screens/TaktScenario.vue'
+import TeamPanel from '@/screens/TeamPanel.vue'
 
 // The engineer screens, one tap from the front door: load a sequence file saved by the Sequence builder, see every
 // loaded one, open one, read only, set takt and the target line for it, and balance it into stations. ALB-SAM never edits a sequence. A file that fails the format v1
@@ -22,7 +24,13 @@ import TaktScenario from '@/screens/TaktScenario.vue'
 // models. Opening another sequence starts over with that one alone.
 // The rate card (SPEC S7, D5): one editor below every model's balance, shared with each model's cost view, so a save
 // prices them all again (lib/rateCard.ts).
+// By role (backend/app/access.py): a Reader opens the loaded sequences and their steps; a Creator also loads files,
+// sets the scenario and balances it (the scenario, the stations, the models); the rate card shows only to a PowerUser
+// or an Admin (RateCardEditor); team mode and its accounts are the Admin's (TeamPanel). The backend is the guard.
 const { t, locale } = useI18n()
+const mayLoad = useCan('load_sequences')
+const mayBalance = useCan('set_scenario')
+const mayManage = useCan('manage_accounts')
 provideRateCard()
 
 const rows = ref<SequenceRow[] | null>(null)
@@ -130,7 +138,7 @@ onMounted(list)
 
 <template>
   <div class="shell-wrap flex flex-col gap-8 py-8">
-    <section aria-labelledby="load-heading" class="max-w-2xl">
+    <section v-if="mayLoad" aria-labelledby="load-heading" class="max-w-2xl">
       <h2 id="load-heading" class="mb-1 text-heading-3">{{ t('sequences.loadHeading') }}</h2>
       <p class="mb-3 text-subtle-foreground">{{ t('sequences.loadHelp') }}</p>
       <input ref="picker" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="file-input" @change="picked">
@@ -150,7 +158,7 @@ onMounted(list)
       <h2 id="sequences-heading" class="mb-3 text-heading-3">{{ t('sequences.heading') }}</h2>
       <p v-if="rows && rows.length === 0" data-testid="no-sequences">{{ t('sequences.none') }}</p>
       <!-- On a narrow screen the table scrolls inside its own box, so the page itself never scrolls sideways. -->
-      <div v-else-if="rows" class="overflow-x-auto">
+      <div v-else-if="rows" class="relative overflow-x-auto">
         <table class="w-full text-left" data-testid="sequence-table">
           <thead>
             <tr>
@@ -172,7 +180,7 @@ onMounted(list)
                   <button type="button" class="obtn" :aria-label="t('sequences.openNamed', { name: row.product_name, n: row.version })" @click="open(row)">
                     <IconFolderOpen class="ic" aria-hidden="true" />{{ t('sequences.open') }}
                   </button>
-                  <button v-if="shown && !planned(row)" type="button" class="obtn" :aria-label="t('sequences.addModelNamed', { name: row.product_name, n: row.version })" data-testid="add-model" @click="addModel(row)">
+                  <button v-if="mayBalance && shown && !planned(row)" type="button" class="obtn" :aria-label="t('sequences.addModelNamed', { name: row.product_name, n: row.version })" data-testid="add-model" @click="addModel(row)">
                     <IconStack2 class="ic" aria-hidden="true" />{{ t('sequences.addModel') }}
                   </button>
                 </div>
@@ -188,7 +196,7 @@ onMounted(list)
         {{ t('sequences.shownHeading', { name: shown.sequence.product_name, n: shown.sequence.version }) }}
       </h2>
       <p class="mb-3 text-subtle-foreground">{{ t('sequences.readOnly') }}</p>
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="w-full text-left" data-testid="step-table">
           <thead>
             <tr>
@@ -210,8 +218,10 @@ onMounted(list)
       </div>
     </section>
 
+    <p v-if="!mayBalance" class="max-w-3xl" data-testid="reader-note">{{ t('sequences.readerNote') }}</p>
+
     <!-- Keyed to the opened sequence and version, so opening another one starts its scenario fresh. -->
-    <TaktScenario v-if="shown" ref="taktScreen" :key="`${shown.sequence.key}-${shown.sequence.version}`" @worked="scenario = $event" />
+    <TaktScenario v-if="shown && mayBalance" ref="taktScreen" :key="`${shown.sequence.key}-${shown.sequence.version}`" @worked="scenario = $event" />
 
     <section v-if="summary.length" aria-labelledby="models-heading" class="max-w-3xl" data-testid="models">
       <h2 id="models-heading" class="mb-1 text-heading-3">{{ t('models.heading') }}</h2>
@@ -222,7 +232,7 @@ onMounted(list)
     </section>
 
     <StationBalance
-      v-if="shown"
+      v-if="shown && mayBalance"
       :key="`balance-${shown.sequence.key}-${shown.sequence.version}`"
       :sequence="{ key: shown.sequence.key, version: shown.sequence.version }"
       :scenario="scenario"
@@ -230,7 +240,7 @@ onMounted(list)
       @balanced="balances.set(keyOf(shown.sequence), $event)"
       @restore-scenario="taktScreen?.fill($event)"
     />
-    <div v-for="model in models" :key="`model-${keyOf(model)}`" class="flex flex-col gap-3" data-testid="model">
+    <div v-for="model in (mayBalance ? models : [])" :key="`model-${keyOf(model)}`" class="flex flex-col gap-3" data-testid="model">
       <button type="button" class="obtn self-start" :aria-label="t('models.removeNamed', { name: model.product_name, n: model.version })" data-testid="remove-model" @click="removeModel(model)">
         <IconX class="ic" aria-hidden="true" />{{ t('models.remove') }}
       </button>
@@ -243,6 +253,7 @@ onMounted(list)
       />
     </div>
     <RateCardEditor v-if="balanced.length" :grades="gradesOnPage" />
+    <TeamPanel v-if="mayManage" />
   </div>
 </template>
 

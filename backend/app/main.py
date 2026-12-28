@@ -1,16 +1,23 @@
 """The backend: the sequence API, and the built frontend served as static files."""
 
+import json
 import os
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+from starlette.routing import Mount
 
-from app import balance_file, costing, exports, front_door, samples
+from app import access, balance_file, costing, exports, front_door, samples
+from app.accounts import COOKIE, Accounts
+from app.accounts import Refused as AccountRefused
 from app.balance import BadRequest, MoveRefused, propose, restation, restation_timed
 from app.capacity import ActualRefused
+from app.gate import Gate
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError
 from app.staffing import SkillRefused
 from app.storage import Conflict, NotFound, StaleCard, Storage, _now
@@ -22,35 +29,49 @@ DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "alb-sam.db"
 # Demo mode (SPEC D1, S7): set ALB_SAM_DEMO=1 for the public demo. The cost view then shows placeholder rates, labelled
 # as placeholders on the page and in the exports, and a rate card is never kept; a real install starts with no card.
 DEMO_ENV = "ALB_SAM_DEMO"
-# Who sees and edits rates and costs (SPEC S7, D5, AC7): a PowerUser or an Admin.
-RATE_ROLES = frozenset({"poweruser", "admin"})
-NOT_RATES = "only a PowerUser or an Admin sees or edits rates and costs"
+# Who may call each route is app/access.py's one table, checked before every route by the guard below; who sees rates
+# and costs is its entry for the rate card (access.may_see_rates). Who is calling: in solo mode, the default, the one
+# user on this machine, who is Admin, with no sign-in; in team mode the account signed in by its session's cookie, or
+# no one (app/accounts.py). This follows the Sequence builder's backend/app/main.py (main 621b14c) for the guard, the
+# session and account routes and the startup route check; what differs is ALB_SAM_DB and the demo flag's name, no
+# engineer switch, and the session's answer saying whether this is the public demo, which offers no team mode.
+# How much of a JSON body the account routes read: a name, a role and a password fit many times over.
+MAX_ACCOUNT_BODY = 16 * 1024
 
 
-def current_session() -> dict[str, str]:
-    """Who is using the app. Solo mode, the only mode so far: the app runs on its user's own machine, with no sign-in,
-    and that one user is Admin. Team mode, with the role from the account, comes later (ALB9, part 2)."""
-    return {"mode": "solo", "role": "admin"}
+def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None,
+               session_seconds: float | None = None, first_wait_seconds: float | None = None) -> FastAPI:
+    storage = Storage(db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
+    accounts = Accounts(storage.path, **{name: value for name, value in (("session_seconds", session_seconds),
+                                                                         ("first_wait_seconds", first_wait_seconds))
+                                         if value is not None})
+    if demo is None:
+        demo = os.environ.get(DEMO_ENV) == "1"
 
+    def current_session(request: Request) -> dict[str, Any] | None:
+        """Who is using the app: in solo mode its one user, Admin; in team mode the account the session cookie names
+        while its session lasts, or None before anyone signs in."""
+        if not accounts.team_mode():
+            return {"mode": "solo", "role": "admin", "name": None}
+        return accounts.current(request.cookies.get(COOKIE))
 
-def may_see_rates(session: dict[str, str]) -> bool:
-    """Whether this session may see or edit rates and costs: the one check every route that returns or accepts a rate
-    or a cost makes (the rate card, the cost view, the exports' cost lines), and where team mode's role check goes. In
-    solo mode its one user is Admin, so it may. That no other route returns a rate or a cost is checked by
-    tests/test_cost.py, test_no_other_route_returns_a_rate."""
-    return session["role"] in RATE_ROLES
+    def guard(request: Request) -> None:
+        """Every route's check, before it runs: the permission table's entry for its method and path (app/access.py)."""
+        session = current_session(request)
+        request.state.session = session
+        why = access.refusal(session, request.method, request.scope["route"].path)
+        if why is not None:
+            raise HTTPException(status_code=why[0], detail=why[1])
 
-
-def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
     # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
     # app sees may leave the machine (SPEC › Where data goes).
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(guard)],
                   telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
                              "auto_configure": False})
-    storage = Storage(db_path or Path(os.environ.get("ALB_SAM_DB") or DEFAULT_DB))
-    if demo is None:
-        demo = os.environ.get(DEMO_ENV) == "1"
+    # Before any route or file: in solo mode only this machine, by localhost on the app's own port; in both modes no
+    # change sent from another site or origin (app/gate.py).
+    app.add_middleware(Gate, team_mode=accounts.team_mode)
 
     @app.exception_handler(SequenceFileError)
     def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
@@ -60,9 +81,111 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.exception_handler(AccountRefused)
+    def account_refused(_request: Any, exc: AccountRefused) -> JSONResponse:
+        headers = {"retry-after": str(int(exc.wait) + 1)} if exc.wait is not None else None
+        return JSONResponse(status_code=exc.status, content={"detail": exc.message}, headers=headers)
+
+    # Team mode (SPEC AC7; app/accounts.py): who is using the app, signing in and out, the Admin's accounts.
+
+    def session_answer(session: dict[str, Any] | None) -> dict[str, Any]:
+        """Who is using the app, as the page shows it, with what each of its controls may do (app/access.py, may)."""
+        return {"mode": "team" if session is None else session["mode"], "signed_in": session is not None,
+                "role": None if session is None else session["role"],
+                "name": None if session is None else session["name"],
+                "demo": demo, "may": access.may(session)}
+
+    async def json_object(request: Request) -> dict[str, Any]:
+        """An account route's body, read here rather than by the framework, whose refusal would echo what was sent,
+        a password included."""
+        # JSON only: a page on another site can't send that without the browser asking first, so it can't sign
+        # anyone in or out of an account here.
+        if (request.headers.get("content-type") or "").split(";")[0].strip().lower() != "application/json":
+            raise AccountRefused(415, "send the body as application/json")
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > MAX_ACCOUNT_BODY:
+                raise AccountRefused(413, "the body is too large")
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            raise AccountRefused(422, "send a JSON object") from None
+        if not isinstance(body, dict):
+            raise AccountRefused(422, "send a JSON object")
+        return body
+
+    def signed_in(request: Request, token: str, answer: dict[str, Any]) -> JSONResponse:
+        """An answer that starts a session: its token only in an HttpOnly, SameSite=Strict cookie, Secure over https,
+        never in the answer's body."""
+        response = JSONResponse(content=answer)
+        response.set_cookie(COOKIE, token, max_age=int(accounts.session_seconds), path="/", httponly=True,
+                            samesite="strict", secure=request.url.scheme == "https")
+        return response
+
+    def signed_out(answer: dict[str, Any]) -> JSONResponse:
+        response = JSONResponse(content=answer)
+        response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
+        return response
+
     @app.get("/api/session")
-    def session() -> dict[str, str]:
-        return current_session()
+    def session(request: Request) -> dict[str, Any]:
+        return session_answer(request.state.session)
+
+    @app.post("/api/session")
+    async def sign_in(request: Request) -> JSONResponse:
+        body = await json_object(request)
+        # Hashing takes a moment: off the event loop, so other requests go on meanwhile.
+        # Wrong passwords are counted per name and client address (app/accounts.py).
+        address = request.client.host if request.client else "unknown"
+        token = await run_in_threadpool(accounts.sign_in, body.get("name"), body.get("password"), address)
+        return signed_in(request, token, session_answer(accounts.current(token)))
+
+    @app.delete("/api/session")
+    def sign_out(request: Request) -> JSONResponse:
+        accounts.sign_out(request.cookies.get(COOKIE))
+        return signed_out(session_answer(current_session(request) if not accounts.team_mode() else None))
+
+    @app.put("/api/team")
+    async def team(request: Request) -> JSONResponse:
+        # Team mode on, with the Admin's own account named first, or off again (the Admin's). The demo stays solo.
+        body = await json_object(request)
+        on = body.get("on")
+        if not isinstance(on, bool):
+            raise AccountRefused(422, 'send {"on": true, "name": …, "password": …} or {"on": false}')
+        if not on:
+            if not accounts.team_mode():
+                raise AccountRefused(409, "team mode is already off")
+            accounts.turn_off()
+            return signed_out(session_answer({"mode": "solo", "role": "admin", "name": None}))
+        if demo:
+            raise AccountRefused(403, "the public demo stays in solo mode")
+        token = await run_in_threadpool(accounts.turn_on, body.get("name"), body.get("password"))
+        return signed_in(request, token, session_answer(accounts.current(token)))
+
+    @app.get("/api/accounts")
+    def account_list() -> list[dict[str, Any]]:
+        return accounts.accounts()
+
+    @app.post("/api/accounts", status_code=201)
+    async def new_account(request: Request) -> JSONResponse:
+        body = await json_object(request)
+        return JSONResponse(status_code=201,
+                            content=await run_in_threadpool(accounts.create, body.get("name"), body.get("role"),
+                                                            body.get("password")))
+
+    @app.put("/api/accounts/{account_id}")
+    async def change_account(account_id: int, request: Request) -> dict[str, Any]:
+        # An account's role, or its being disabled or enabled again; never removed, so its history stays.
+        body = await json_object(request)
+        if set(body) - {"role", "disabled"}:
+            raise AccountRefused(422, 'send "role", "disabled" or both')
+        return accounts.update(account_id, body.get("role"), body.get("disabled"))
+
+    @app.put("/api/accounts/{account_id}/password")
+    async def reset_password(account_id: int, request: Request) -> dict[str, Any]:
+        body = await json_object(request)
+        return await run_in_threadpool(accounts.reset_password, account_id, body.get("password"))
 
     @app.get("/api/sequences")
     def sequences() -> list[dict[str, Any]]:
@@ -188,7 +311,8 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         return front_door.answer(await balance_body(request), stored)
 
     @app.get("/api/front-door/export/{kind}")
-    def export_front_door(kind: Literal["csv", "xlsx", "pdf"], key: str, version: int, people_present: float,
+    def export_front_door(request: Request, kind: Literal["csv", "xlsx", "pdf"], key: str, version: int,
+                          people_present: float,
                           shift_min: float, breaks_min: float, downtime_min: float, demand_pieces: float,
                           efficiency_pct: float, bundle_pieces: float, packout_pieces: float | None = None,
                           lang: Literal["en", "es"] = Query("en")) -> Response:
@@ -199,9 +323,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
                              "demand_pieces": demand_pieces, "efficiency_pct": efficiency_pct,
                              "bundle_pieces": bundle_pieces, "packout_pieces": packout_pieces}}
         data = front_door.answer(body, stored)
-        # The cost lines go only to a session that may see rates (may_see_rates); for any other, they are left out.
+        # The cost lines go only to a session that may see rates (app/access.py, may_see_rates); for any other, they
+        # are left out.
         priced = None
-        if may_see_rates(current_session()):
+        if access.may_see_rates(request.state.session):
             shown = data["balance"]
             priced = cost_of({"sequence": data["sequence"], "scenario": body["scenario"],
                               "stations": [station["op_ids"] for station in shown["stations"]],
@@ -214,12 +339,8 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     def balance_file_refused(_request: Any, exc: balance_file.BalanceFileRefused) -> JSONResponse:
         return JSONResponse(status_code=422, content={"balance_file_refused": exc.problems})
 
-    # The quote cost view (SPEC S7, D5; app/costing.py). Every route here returns or accepts a rate or a cost, so each
-    # checks may_see_rates first and refuses any other session.
-
-    def rates_only() -> None:
-        if not may_see_rates(current_session()):
-            raise HTTPException(status_code=403, detail=NOT_RATES)
+    # The quote cost view (SPEC S7, D5; app/costing.py). Every route here returns or accepts a rate or a cost, so the
+    # permission table names each for a PowerUser or an Admin, and the guard refuses any other session.
 
     def card() -> dict[str, Any] | None:
         return costing.placeholder_card() if demo else storage.rate_card()
@@ -231,14 +352,12 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     @app.get("/api/rate-card")
     def rate_card() -> dict[str, Any]:
         # The latest rate card, or none yet; in demo mode, the placeholder card.
-        rates_only()
         return {"card": card()}
 
     @app.post("/api/rate-card")
     async def save_rate_card(request: Request) -> JSONResponse:
         # A changed card is kept as the next version (201); the same card as the latest keeps none (200). A card based
         # on a version that is no longer the newest is refused (409), naming the newest, so it never undoes that save.
-        rates_only()
         if demo:
             raise HTTPException(status_code=403, detail="the public demo keeps no rate card: its rates are placeholders;"
                                                         " run the app on your own machine to keep one")
@@ -261,7 +380,6 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     async def cost(request: Request) -> dict[str, Any]:
         # The cost view for the page's stations, operators and grades, worked out again with the rate card. Nothing
         # is kept.
-        rates_only()
         return cost_of(await balance_body(request))
 
     @app.exception_handler(costing.RateCardRefused)
@@ -270,4 +388,36 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
+    # A route the permission table does not name, or can't check, stops the app here, rather than running unchecked
+    # (app/access.py).
+    check_routes(app)
     return app
+
+
+def routes(app: FastAPI) -> list[tuple[str, str]]:
+    """Every API route the app serves, by method and path template."""
+    return [(method, route.path) for route in app.routes if isinstance(route, APIRoute) for method in route.methods]
+
+
+def unchecked(app: FastAPI) -> list[str]:
+    """Every route the permission table can't check, since its guard runs only before an API route: anything but an
+    API route and the one static mount named "frontend" at the root (a websocket route, another mount, a plain
+    route)."""
+    found = []
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            continue
+        if (isinstance(route, Mount) and route.name == "frontend" and route.path == ""
+                and isinstance(route.app, StaticFiles)):
+            continue
+        found.append(f"{type(route).__name__} {getattr(route, 'path', '?') or '/'}: not an API route, so the "
+                     "permission table can't check it (app/access.py)")
+    return found
+
+
+def check_routes(app: FastAPI) -> None:
+    """Stops the app while a route has no entry in the permission table, an entry names no route, or a route is one
+    the table can't check."""
+    gaps = access.missing(routes(app)) + unchecked(app)
+    if gaps:
+        raise RuntimeError("; ".join(gaps))

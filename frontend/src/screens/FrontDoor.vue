@@ -11,6 +11,7 @@ import { api, ApiError, EXPORT_KINDS, SAMPLE_KEYS } from '@/lib/api'
 import { stackedChart } from '@/lib/balance'
 import { balanceFileName } from '@/lib/balanceFile'
 import { answerLines, FRONT_BUNDLE, frontProblemText, gapText, released, SHIFT_FIELDS, SHIFT_START, shown, verdict } from '@/lib/frontDoor'
+import { useCan } from '@/lib/session'
 import { readInput } from '@/lib/takt'
 
 // The front door, the app's first screen (SPEC S1, AC8): "Can my line make N pieces today with these people?" Pick a
@@ -28,6 +29,8 @@ const offered = computed(() => (rows.value ? released(rows.value) : null))
 // The samples are offered while either is missing from the released sequences.
 const samplesMissing = computed(() => offered.value !== null && SAMPLE_KEYS.some(key => !offered.value!.some(row => row.key === key)))
 const loadingSamples = ref(false)
+// Loading the samples loads two sequences, so it is a Creator's or above (backend/app/access.py).
+const mayLoadSamples = useCan('load_samples')
 
 const picked = ref('')
 const raw = reactive({ demand: '' as string | number, people: '' as string | number, ...SHIFT_START } as Record<string, string | number>)
@@ -160,7 +163,7 @@ onMounted(list)
     <p v-if="errors.length" role="alert" class="text-destructive" data-testid="front-errors">{{ errors.join(' ') }}</p>
 
     <p v-if="offered && offered.length === 0" data-testid="none-released">{{ t('frontDoor.none') }}</p>
-    <div v-if="samplesMissing" class="flex flex-wrap items-center gap-3">
+    <div v-if="samplesMissing && mayLoadSamples" class="flex flex-wrap items-center gap-3">
       <button type="button" class="obtn" :disabled="loadingSamples" data-testid="load-samples" @click="loadSamples">
         <IconPackageImport class="ic" aria-hidden="true" />{{ t('frontDoor.loadSamples') }}
       </button>

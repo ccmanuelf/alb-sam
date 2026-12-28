@@ -1,5 +1,5 @@
 import type { FrontDoorAnswer } from '@/lib/api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import { api } from '@/lib/api'
@@ -7,6 +7,13 @@ import { answerLines, frontProblemText, gapText, released, SHIFT_START, verdict 
 import FrontDoor from '@/screens/FrontDoor.vue'
 import no from './fixtures/front-door-no.json'
 import yes from './fixtures/front-door-yes.json'
+import { setSession } from '@/lib/session'
+import { SOLO } from './sessionFixture'
+
+// The engineer screens and the front door show each control by the session's role (lib/session.ts), as the app reads it
+// at its start: solo mode's one user, Admin, here.
+beforeEach(() => setSession(SOLO))
+afterEach(() => setSession(null))
 
 // The front door (SPEC S1, AC8): the page words the backend's answer and sends the question as typed. The two answers
 // here are the front door route's own for the basic t-shirt sample (backend/tests/test_front_door.py checks they still

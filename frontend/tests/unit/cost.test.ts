@@ -6,8 +6,10 @@ import { maySeeRates } from '@/lib/api'
 import { costMath, gradesOf, rateCardRequest, rateProblemText, rateRows, withCurrency } from '@/lib/cost'
 import { asText } from '@/lib/formula'
 import { provideRateCard } from '@/lib/rateCard'
+import { setSession } from '@/lib/session'
 import CostPanel from '@/screens/CostPanel.vue'
 import RateCardEditor from '@/screens/RateCardEditor.vue'
+import { SOLO, sessionAs } from './sessionFixture'
 
 // The quote cost view (SPEC S7, D5, AC7): who sees it, the rate card's rows and request, the math view's bracketed
 // formulas, and the panel drawn for each role. The cost below is the cost route's own answer for a made-up line
@@ -39,8 +41,8 @@ const grades = [{ name: 'A', pct: 100 }, { name: 'B', pct: 60 }, { name: 'C', pc
 describe('who sees rates', () => {
   it('is a PowerUser or an Admin, and nobody without a session', () => {
     const roles = ['reader', 'creator', 'poweruser', 'admin'] as const
-    expect(roles.filter(role => maySeeRates({ mode: 'team', role }))).toEqual(['poweruser', 'admin'])
-    expect(maySeeRates({ mode: 'solo', role: 'admin' })).toBe(true)
+    expect(roles.filter(role => maySeeRates(sessionAs(role)))).toEqual(['poweruser', 'admin'])
+    expect(maySeeRates(SOLO)).toBe(true)
     expect(maySeeRates(null)).toBe(false)
   })
 })
@@ -152,11 +154,12 @@ describe('the cost panel and the page\'s one rate card editor', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    setSession(null)
     document.body.innerHTML = ''
   })
 
   it('draws nothing for a role that may not see rates, and never asks for them', async () => {
-    const { host, asked } = await draw({ '/api/session': { mode: 'team', role: 'creator' } })
+    const { host, asked } = await draw({ '/api/session': sessionAs('creator') })
     expect(host.querySelector('[data-testid="cost"]')).toBeNull()
     expect(host.querySelector('[data-testid="rate-card"]')).toBeNull()
     // The page asks once for the session, however many screens share it.
@@ -164,7 +167,7 @@ describe('the cost panel and the page\'s one rate card editor', () => {
   })
 
   it('shows an Admin the cost per piece and for the volume, with the currency', async () => {
-    const { host } = await draw({ '/api/session': { mode: 'solo', role: 'admin' }, '/api/rate-card': { card }, '/api/cost': cost })
+    const { host } = await draw({ '/api/session': SOLO, '/api/rate-card': { card }, '/api/cost': cost })
     expect(host.querySelector('[data-testid="cost-per-piece"]')?.textContent).toBe('0.18 units')
     expect(host.querySelector('[data-testid="cost-for-volume"]')?.textContent).toBe('175.00 units')
     expect(text(host, 'rate-card-version')).toEqual(['Version 1'])
@@ -174,10 +177,40 @@ describe('the cost panel and the page\'s one rate card editor', () => {
 
   it('labels the public demo\'s placeholder rates and offers no save', async () => {
     const placeholder: RateCard = { version: null, currency: '', rates: [{ level: null, per_hour: '10' }], saved_at: null, placeholder: true }
-    const { host } = await draw({ '/api/session': { mode: 'solo', role: 'admin' }, '/api/rate-card': { card: placeholder }, '/api/cost': { ...cost, card: placeholder } })
+    const { host } = await draw({ '/api/session': SOLO, '/api/rate-card': { card: placeholder }, '/api/cost': { ...cost, card: placeholder } })
     expect(host.querySelector('[data-testid="cost-placeholder"]')?.textContent).toContain('Placeholder rates, not real figures')
     expect(host.querySelector('[data-testid="rate-card-save"]')).toBeNull()
     expect([...host.querySelectorAll('[data-testid="rate-card"] input')].every(input => (input as HTMLInputElement).disabled)).toBe(true)
+  })
+
+  it('shows its error, never a half-drawn cost, when the cost answer fails or is not a cost', async () => {
+    const malformed = await draw({ '/api/session': SOLO, '/api/rate-card': { card }, '/api/cost': { sequence: { key: 'k', version: 1 }, stations: [] } })
+    expect([...malformed.host.querySelectorAll('[data-testid="cost-failure"] li')].map(node => node.textContent)).toEqual(['The cost could not be read: the backend\'s answer is not a cost.'])
+    expect(malformed.host.querySelector('[data-testid="cost-figures"]')).toBeNull()
+    expect(malformed.host.querySelector('[data-testid="cost-levels"]')).toBeNull()
+    document.body.innerHTML = ''
+    setSession(null)
+    const refused = await draw({ '/api/session': SOLO, '/api/rate-card': { card }, '/api/cost': () => ({ status: 500, body: { detail: 'boom' } }) })
+    expect(refused.host.querySelector('[data-testid="cost-failure"]')).not.toBeNull()
+    expect(refused.host.querySelector('[data-testid="cost-figures"]')).toBeNull()
+  })
+
+  // The page follows the session answer's own two actions for the card: see_rates to show it, edit_rates to save it.
+  // Today's table (backend/app/access.py) gives both to the same roles; a session that may see and not change shows
+  // the card read-only, with no save, and never posts one.
+  it('shows the card read-only, with no save, to a session that may see rates and not change them', async () => {
+    const viewer = sessionAs('poweruser')
+    viewer.may = { ...viewer.may, edit_rates: false }
+    const { host, asked } = await draw({ '/api/session': viewer, '/api/rate-card': { card }, '/api/cost': cost })
+    expect(host.querySelector('[data-testid="cost-per-piece"]')?.textContent).toBe('0.18 units')
+    expect(text(host, 'rate-card-version')).toEqual(['Version 1'])
+    expect(host.querySelector('[data-testid="rate-card-save"]')).toBeNull()
+    const inputs = [...host.querySelectorAll<HTMLInputElement>('[data-testid="rate-card"] input')]
+    expect(inputs.length).toBeGreaterThan(0)
+    expect(inputs.every(input => input.disabled)).toBe(true)
+    host.querySelector('[data-testid="rate-card"] form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+    expect(asked.filter(call => call.method === 'POST' && call.path === '/api/rate-card')).toEqual([])
   })
 
   // Two models on one page: one editor with every grade either uses, and a save prices both cost views again with the
@@ -186,7 +219,7 @@ describe('the cost panel and the page\'s one rate card editor', () => {
     let newest: RateCard = card
     const saved: RateCard = { ...card, version: 2, rates: [{ level: null, per_hour: '14' }, { level: 'B', per_hour: '9' }] }
     const answers: Record<string, Answer> = {
-      '/api/session': { mode: 'solo', role: 'admin' },
+      '/api/session': SOLO,
       'GET /api/rate-card': () => ({ status: 200, body: { card: newest } }),
       'POST /api/cost': (init: RequestInit | undefined) => {
         const key = JSON.parse(String(init?.body)).sequence.key
