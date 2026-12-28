@@ -524,7 +524,7 @@
           "what": "ALB-SAM loads a saved sequence version: the Sequence builder's file, format version 1. The reader checks: UTF-8 JSON, at most 5 MB; only the format's fields, each with its type; no stored allowed minutes (a reader works them out from the basic minutes and settings); no repeated step id or phase; each predecessor in the file, not the step itself; no predecessor loop.",
           "refused": "A refused file is not kept. You see one line per problem, a step's problem starting with its id, so you can fix it in the Sequence builder.",
           "messages": "These lines, in English, come from the reader shared with the Sequence builder.",
-          "kept": "ALB-SAM never edits a sequence: it keeps the file as loaded, read only, and refuses the same version reloaded with different content. Files stay in a database where ALB-SAM runs (backend/data/alb-sam.db unless ALB_SAM_DB names another); the features built so far send nothing off this machine."
+          "kept": "ALB-SAM never edits a sequence: it keeps the file as loaded, refusing the same version reloaded with different content. Files stay in a database where ALB-SAM runs (backend/data/alb-sam.db unless ALB_SAM_DB names another; in the public demo, a temporary copy on its server); the features built so far send nothing off that machine."
         },
         "examples": {
           "unknownPredecessor": {
@@ -799,6 +799,13 @@
           "team": "An Admin turns team mode on under \"Team mode and accounts\", naming their own account and a password of at least 15 characters first, so they are not locked out. Then everyone signs in; the page hides what a role may not use, and the backend refuses it anyway. Accounts are disabled, never deleted. Over a network it needs https in front (see the README). The public demo stays in solo mode."
         },
         "examples": {}
+      },
+      "demo": {
+        "title": "The public demo",
+        "body": {
+          "copy": "The public demo runs on a server for anyone, in solo mode, with no accounts or sign-in, and placeholder rates that are made up. Each visitor works on a private copy that starts with the two sample sequences, released, so the front door answers at once; other visitors don't see it, and nothing is kept. A copy you loaded a sequence on is discarded after 30 minutes without use, and when the demo restarts; the page then says so, and goes on with a fresh copy. A copy only read goes after 2 minutes, and first when 200 copies are open; a fresh one is the same. When all 200 hold visitors' work, the demo says it is full: try again in a few minutes. A copy holds at most 50 MB. Run the app on your own machine to keep your sequences."
+        },
+        "examples": {}
       }
     }
   },
@@ -960,5 +967,11 @@
     "confirmOff": "Turn team mode off? Everyone is signed out, and anyone who opens the app is Admin with no sign-in. The accounts are kept.",
     "yesOff": "Yes, turn it off",
     "demo": "The public demo stays in solo mode."
+  },
+  "demo": {
+    "line": "Public demo: nothing is kept. Run and export as many times as you like.",
+    "sent": "What you load or type goes to this demo's server; other visitors don't see it.",
+    "fresh": "Your earlier copy of the demo was discarded, so this is a fresh one with the two sample sequences. A copy is discarded after 30 minutes without use, and when the demo restarts.",
+    "full": "The public demo is full right now; try again in a few minutes."
   }
 }

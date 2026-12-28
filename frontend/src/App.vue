@@ -3,7 +3,8 @@ import { IconBook2, IconDoorEnter, IconLogout } from '@tabler/icons-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppShell from '@/components/shared/AppShell.vue'
-import { api, SIGNED_OUT } from '@/lib/api'
+import DemoLine from '@/components/shared/DemoLine.vue'
+import { api, DEMO_FULL, FRESH_COPY, SIGNED_OUT } from '@/lib/api'
 import { loadSession, setSession, useSession } from '@/lib/session'
 import FrontDoor from '@/screens/FrontDoor.vue'
 import SequenceList from '@/screens/SequenceList.vue'
@@ -67,11 +68,32 @@ async function readSession() {
   }
 }
 const reread = () => void readSession()
+
+// The public demo (SPEC D1): a visitor whose copy was discarded is answered from a fresh one, with the two samples
+// only. The app says so, and opens its screens again, so none shows a sequence the fresh copy does not hold.
+const demo = computed(() => session.value?.demo === true)
+const fresh = ref(false)
+const copy = ref(0)
+function freshCopy() {
+  fresh.value = true
+  copy.value++
+}
+// The demo full, with no room for this visitor's copy: said even before the session is read, which it may refuse too.
+const full = ref(false)
+function demoFull(event: Event) {
+  full.value = (event as CustomEvent<boolean>).detail
+}
 onMounted(() => {
   window.addEventListener(SIGNED_OUT, reread)
+  window.addEventListener(FRESH_COPY, freshCopy)
+  window.addEventListener(DEMO_FULL, demoFull)
   void readSession()
 })
-onBeforeUnmount(() => window.removeEventListener(SIGNED_OUT, reread))
+onBeforeUnmount(() => {
+  window.removeEventListener(SIGNED_OUT, reread)
+  window.removeEventListener(FRESH_COPY, freshCopy)
+  window.removeEventListener(DEMO_FULL, demoFull)
+})
 
 async function signOut() {
   try {
@@ -97,7 +119,8 @@ async function signOut() {
         <IconBook2 class="ic @max-[700px]:hidden" aria-hidden="true" />{{ t('guide.open') }}
       </button>
     </template>
-    <div v-if="read" v-show="!guideOpen">
+    <DemoLine :demo="demo" :fresh="fresh" :full="full" />
+    <div v-if="read" v-show="!guideOpen" :key="copy">
       <SignIn v-if="signInNeeded" />
       <FrontDoor v-else-if="!engineer" @engineer="toEngineer(true)" />
       <template v-else>

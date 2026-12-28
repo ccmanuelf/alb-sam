@@ -1,6 +1,6 @@
 """Which requests reach the app at all, before any route or file is served.
 
-Follows the Sequence builder's backend/app/gate.py (main 621b14c) line for line; nothing here differs.
+Follows the Sequence builder's backend/app/gate.py (main 621b14c) line for line, but for the public demo (below).
 
 In solo mode the one user is Admin with no sign-in (app/accounts.py), so only that user's own machine may reach the app:
 a request must come from a loopback address (127.0.0.0/8 or ::1) and name the app by a Host header of localhost,
@@ -12,6 +12,10 @@ other machines while it is in solo mode.
 In both modes a change (POST, PUT, PATCH or DELETE) is refused when the browser says it comes from another site
 (Sec-Fetch-Site: cross-site), or when it carries an Origin that is not the app's own: the Origin's host and port must be
 the Host header's. A reverse proxy in front of a team install keeps the Host header as the browser sent it.
+
+The public demo (ALB_SAM_DEMO=1, SPEC D1) is hosted for anyone: it answers any client address by any Host, since it has
+no Admin to protect and each visitor works on a private copy that is not kept (app/demo.py). It still refuses a change
+sent from another site or origin, so a page elsewhere can't act on a visitor's copy through their browser.
 """
 
 import ipaddress
@@ -73,10 +77,10 @@ def same_origin(origin: str, host: str | None) -> bool:
     return found is not None and found == _host_and_port(host or "", default)
 
 
-def refusal(scope: Scope, team_mode: bool) -> str | None:
+def refusal(scope: Scope, team_mode: bool, demo: bool = False) -> str | None:
     """Why a request may not reach the app, or None when it may."""
     headers = Headers(scope=scope)
-    if not team_mode:
+    if not team_mode and not demo:
         client = scope.get("client")
         if not loopback(client[0] if client else None):
             return NOT_THIS_MACHINE
@@ -96,13 +100,14 @@ class Gate:
     """The ASGI middleware that applies refusal() to every HTTP request. The app serves no websocket (its startup
     check, app/main.py, stops it if one is added), so only HTTP is checked here."""
 
-    def __init__(self, app: ASGIApp, team_mode: Callable[[], bool]) -> None:
+    def __init__(self, app: ASGIApp, team_mode: Callable[[], bool], demo: bool = False) -> None:
         self.app = app
         self.team_mode = team_mode
+        self.demo = demo
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> Any:
         if scope["type"] == "http":
-            why = refusal(scope, await run_in_threadpool(self.team_mode))
+            why = refusal(scope, await run_in_threadpool(self.team_mode), self.demo)
             if why is not None:
                 await JSONResponse(status_code=403, content={"detail": why})(scope, receive, send)
                 return

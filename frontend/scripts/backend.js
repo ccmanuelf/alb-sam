@@ -11,8 +11,13 @@ const { backend: port } = readPorts()
 // team install over the network (0.0.0.0 for every address of this machine). In solo mode the backend still answers
 // only this machine, at localhost on its own port (backend/app/gate.py), so another host serves other machines nothing
 // until an Admin turns team mode on. Shared, it needs https in front: see the README's "Install, run and test".
+// The public demo (ALB_SAM_DEMO=1, backend/app/demo.py) answers every machine, each visitor on a private copy.
 const host = process.env.ALB_SAM_HOST || '127.0.0.1'
-if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
+if (process.env.ALB_SAM_DEMO === '1') {
+  console.log(`Listening on ${host}:${port} as the public demo: it answers any machine, each visitor on a private copy `
+    + 'that is not kept.')
+}
+else if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
   console.log(`Listening on ${host}: in solo mode the app still answers only this machine, at http://localhost:${port}. `
     + 'Turn team mode on to share it, behind https (see the README).')
 }
