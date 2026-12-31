@@ -13,13 +13,15 @@ import { balanceFileName } from '@/lib/balanceFile'
 import { answerLines, FRONT_BUNDLE, frontProblemText, gapText, released, SHIFT_FIELDS, SHIFT_START, shown, verdict } from '@/lib/frontDoor'
 import { useCan } from '@/lib/session'
 import { readInput } from '@/lib/takt'
+import CalculatorPanel from '@/screens/CalculatorPanel.vue'
 
 // The front door, the app's first screen (SPEC S1, AC8): "Can my line make N pieces today with these people?" Pick a
 // released sequence, type the demand and the people present; the shift starts from SHIFT_START, one tap away to
 // change. The answer is the backend's (POST /api/front-door, backend/app/front_door.py): yes or no, the people needed
 // and short, the pieces short, the line target of the people present and the balance's stacked chart. With
 // no released sequence it says so and offers the two sample t-shirts in one tap (POST /api/samples). The engineer
-// screens are one tap away. Nothing is kept.
+// screens are one tap away. Under the chart, a calculator's capacity answer can be loaded beside the answer's balance
+// (CalculatorPanel, SPEC S8), an optional add-on. Nothing is kept.
 const emit = defineEmits<{ engineer: [] }>()
 
 const { t, locale } = useI18n()
@@ -232,6 +234,8 @@ onMounted(list)
         <ChartCanvas stacked :labels="chart.labels" :series="chart.series" :bad-indexes="chart.badIndexes" :lines="chart.lines" :axis-label="t('balance.chart.axis')" :ariaLabel="chart.ariaLabel" />
         <figcaption class="mt-2 text-label font-normal text-muted-foreground">{{ t('frontDoor.chartKey') }}</figcaption>
       </figure>
+
+      <CalculatorPanel :balance="answer.balance" />
 
       <section aria-labelledby="front-export-heading" class="max-w-3xl">
         <h3 id="front-export-heading" class="mb-2 text-heading-compact">{{ t('frontDoor.exportHeading') }}</h3>

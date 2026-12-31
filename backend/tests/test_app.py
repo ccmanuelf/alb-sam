@@ -61,6 +61,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/cost", ["POST"]),
         ("/api/front-door", ["POST"]),
         ("/api/front-door/export/{kind}", ["GET"]),
+        ("/api/handoff/compare", ["POST"]),
         ("/api/health", ["GET"]),
         ("/api/rate-card", ["GET"]),
         ("/api/rate-card", ["POST"]),

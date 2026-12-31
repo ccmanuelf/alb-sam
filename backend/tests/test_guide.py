@@ -110,7 +110,7 @@ def test_each_language_has_worked_examples_for_each_feature() -> None:
     for language in LANGUAGES:
         sections = guide(language)["sections"]
         assert list(sections) == ["frontDoor", "load", "takt", "stations", "skill", "capacity", "cost", "bundles", "models",
-                                 "file", "team", "demo"]
+                                 "file", "calculators", "team", "demo"]
         for key, section in sections.items():
             # Team mode and roles, and the public demo, work nothing out, so they have no calculation to give a worked
             # example of (CLAUDE.md › User Guide: the calculation underneath, wherever one is involved).
@@ -742,6 +742,68 @@ def test_the_balance_file_refusal_example_in_the_guide_is_what_the_app_answers(l
     assert problem["reason"] == "sequence_not_loaded"
     message = json.loads((LOCALES / f"{language}.json").read_text(encoding="utf-8"))["balanceFile"]["problem"]["sequence_not_loaded"]
     assert message.format(key=problem["key"], version=problem["version"]) == example["result"]
+
+
+# The calculator capacity section: each example names a calculator's own example file (tests/fixtures/handoff/), as
+# written or turned into a format 1 file with no capacity block, and a line of one station; the comparison route's
+# answer, as the page words it, is the guide's result.
+HANDOFF_FILES = {"cutting-room": REPO / "backend" / "tests" / "fixtures" / "handoff" / "cutting-room-handoff.json",
+                 "panel-harness-calculator": REPO / "backend" / "tests" / "fixtures" / "handoff" / "panel-harness-handoff.json"}
+CALCULATORS = {
+    "en": {"given": r"The (?P<calc>cutting-room|panel harness) calculator's example file(?P<format1> written as format 1, with"
+                    r" no capacity block)?; one station of (?P<min>{n}) min; (?P<scenario>.+)",
+           "calc": {"cutting-room": "cutting-room", "panel harness": "panel-harness-calculator"},
+           "result": r"(?P<name>[^:]+): (?P<value>{n}) (?P<unit>\S+) a week, limited by (?P<limit>[^;]+); ALB-SAM's plan"
+                     r" (?P<plan>{n}) (?P<unit2>\S+) a week; (?P<flag>within|above) the calculator's capacity",
+           "flag": {"within": False, "above": True},
+           "skipped": "No capacity answer: the comparison is skipped"},
+    "es": {"given": r"El archivo de ejemplo de la calculadora de (?P<calc>sala de corte|arnés de tablero)(?P<format1> escrito"
+                    r" como formato 1, sin bloque de capacidad)?; una estación de (?P<min>{n}) min; (?P<scenario>.+)",
+           "calc": {"sala de corte": "cutting-room", "arnés de tablero": "panel-harness-calculator"},
+           "result": r"(?P<name>[^:]+): (?P<value>{n}) (?P<unit>\S+) por semana, limitada por (?P<limit>[^;]+); plan de"
+                     r" ALB-SAM (?P<plan>{n}) (?P<unit2>\S+) por semana; (?P<flag>dentro de|por encima de) la capacidad"
+                     r" de la calculadora",
+           "flag": {"dentro de": False, "por encima de": True},
+           "skipped": "Sin respuesta de capacidad: la comparación se omite"},
+}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", ["cutting", "harness", "noBlock"])
+def test_a_calculator_capacity_example_in_the_guide_is_what_the_app_answers(
+        server: tuple[str, int], language: str, name: str) -> None:
+    words = CALCULATORS[language]
+    example = guide(language)["sections"]["calculators"]["examples"][name]
+    given = re.fullmatch(words["given"].format(n=NUMBER), example["given"])
+    assert given, f"{language}: cannot read the {name} example {example['given']!r}"
+    calculator = words["calc"][given["calc"]]
+    text = HANDOFF_FILES[calculator].read_text(encoding="utf-8")
+    if given["format1"]:
+        data = json.loads(text)
+        data["format_version"] = 1
+        del data["capacity"]
+        text = json.dumps(data)
+    ref = skill_line(server, f"guide-calculators-{name.lower()}-{language}", [
+        {"op_id": "S1", "operation": "Step", "predecessors": [], "basic_time_min": number(given["min"], language)}])
+    status, body = post(server, "/api/handoff/compare", json.dumps({
+        "sequence": ref, "scenario": parse_given(given["scenario"], language), "stations": [["S1"]],
+        "file": text}).encode())
+    assert status == 200, body
+    if given["format1"]:
+        assert (body["comparison"], body["skipped"]) == (None, "no_capacity_block")
+        assert example["result"] == words["skipped"]
+        return
+    said = re.fullmatch(words["result"].format(n=NUMBER), example["result"])
+    assert said, f"{language}: cannot read the {name} result {example['result']!r}"
+    page = json.loads((LOCALES / f"{language}.json").read_text(encoding="utf-8"))["calculators"]
+    comparison = body["comparison"]
+    # The names and units the page words; the limit as the calculator's file writes it.
+    unit = page["pieces"] if comparison["kind"] == "cutting" else comparison["unit"]
+    assert (said["name"], said["unit"], said["unit2"], said["limit"]) == (page["name"][calculator], unit, unit,
+                                                                          comparison["limited_by"])
+    assert (comparison["per_week"], comparison["plan_per_week"]) == (as_decimal_text(said["value"], language),
+                                                                     as_decimal_text(said["plan"], language))
+    assert comparison["above"] is words["flag"][said["flag"]]
 
 
 # The front door section: the SPEC's known answer for the basic t-shirt sample, read from the guide's own words and

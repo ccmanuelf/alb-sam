@@ -16,6 +16,7 @@ export function fileProblemText(problem: FileProblem, t: Translate): string {
     openKey: problem.open_key ?? '',
     openVersion: problem.open_version ?? '',
     mb: problem.limit_mb ?? '',
+    limit: problem.limit ?? '',
   })
 }
 

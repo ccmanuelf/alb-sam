@@ -1,0 +1,33 @@
+{
+  "file": {
+    "calculator": "cutting-room",
+    "format_version": 2,
+    "conventions_version": "1.4",
+    "app_version": "0.1.0",
+    "created_at": "2026-12-31T20:44:03+00:00",
+    "order": {
+      "name": "Example order 1",
+      "quantity": "4800",
+      "unit": "pieces"
+    },
+    "flags": [
+      "Plotter handling is an estimate until timed (3 min/marker job)",
+      "Marker making is off: no value has been set yet",
+      "Spreading, fixed part (a) is an estimate until timed (0.3627 min/ply)",
+      "Spreading, per yard (b) is an estimate until timed (0.03 min/yd)"
+    ]
+  },
+  "comparison": {
+    "kind": "cutting",
+    "unit": "pieces",
+    "per_week": "48846.26",
+    "limited_by": "crew",
+    "hours_per_week": "46",
+    "efficiency_pct": "80",
+    "plan_per_hour": "50",
+    "plan_per_week": "2300",
+    "plan_reason": null,
+    "above": false
+  },
+  "skipped": null
+}

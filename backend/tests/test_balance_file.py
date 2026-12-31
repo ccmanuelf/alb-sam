@@ -151,6 +151,15 @@ def test_a_newer_balance_file_version_is_refused_by_name(server: tuple[str, int]
     assert body["balance_file_refused"] == [{"field": "format_version", "reason": "newer", "value": 2}]
 
 
+@pytest.mark.parametrize("kind", ["lists", "objects"])
+def test_a_balance_file_nested_too_deep_is_refused_by_name(server: tuple[str, int], loaded: None, kind: str) -> None:
+    # 5000 levels: past Python's recursion limit, yet within what the JSON parser takes.
+    opening, closing = ("[", "]") if kind == "lists" else ('{"a": ', "}")
+    status, body = read_back(server, ('{"deep": ' + opening * 5000 + "1" + closing * 5000 + "}").encode())
+    assert status == 422
+    assert body["balance_file_refused"] == [{"field": "file", "reason": "too_deep", "limit": 64}]
+
+
 def test_a_balance_file_with_a_rate_is_refused_naming_the_key(server: tuple[str, int], loaded: None) -> None:
     data = written(server)
     data["operators"][0]["hourly_rate"] = 12

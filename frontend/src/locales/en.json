@@ -792,6 +792,34 @@
           }
         }
       },
+      "calculators": {
+        "title": "Calculator capacity (optional)",
+        "body": {
+          "what": "The calculators are optional add-ons: ALB-SAM runs without them. Under capacity or the front door's answer, load a cutting-room or panel harness calculator's hand-off file to see its capacity answer, in its unit, a week, beside ALB-SAM's plan for the balance shown: its forecast per hour × the hours a week the calculator used (for the panel harness, its limiting area's hours a week per person). One piece counts as one calculator unit. A plan above that figure is flagged.",
+          "precedence": "Once a calculator's figures are loaded, ALB-SAM's own math governs every new calculation. It may differ from the calculator, because ALB-SAM has variables or cases the calculator does not. That does not mean the calculator is wrong.",
+          "refused": "A file with no capacity answer (format 1) skips the comparison. A newer format, a rate or a cost, or a field written another way is refused, naming it. Figures show rounded half up to 2 places. Nothing is kept."
+        },
+        "formulas": {
+          "plan": "ALB-SAM's plan a week = ((Forecast per hour) × (Hours a week, from the calculator's file))"
+        },
+        "examples": {
+          "cutting": {
+            "given": "The cutting-room calculator's example file; one station of 0.3 min; shift 480 min, breaks 0 min, planned downtime 0 min, demand 1000 pieces, planned efficiency 80%",
+            "result": "Cutting room: 48846.26 pieces a week, limited by crew; ALB-SAM's plan 7360 pieces a week; within the calculator's capacity",
+            "source": "The calculators' own example files, copied byte for byte into backend/tests/fixtures/handoff/ (cutting-room-calculator commit 90d8739, panel-harness-calculator commit 4b40366); ALB-SAM's plan worked from its forecast, 60 ÷ 0.3 = 200 pieces an hour × planned efficiency, ILO Factory Improvement Toolset, “Line balancing: Sewing room operations”, 2019, p. 7, https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operations-pdfen.pdf, retrieved 2026-12-10; the comparison, the calculators as optional add-ons and ALB-SAM's own math taking precedence are the owner's decisions of 2026-12-31"
+          },
+          "harness": {
+            "given": "The panel harness calculator's example file; one station of 0.3 min; shift 480 min, breaks 0 min, planned downtime 0 min, demand 1000 pieces, planned efficiency 80%",
+            "result": "Panel harness: 29.81 panels a week, limited by Formboard area; ALB-SAM's plan 7360 panels a week; above the calculator's capacity",
+            "source": "The calculators' own example files, copied byte for byte into backend/tests/fixtures/handoff/ (cutting-room-calculator commit 90d8739, panel-harness-calculator commit 4b40366); ALB-SAM's plan worked from its forecast, 60 ÷ 0.3 = 200 pieces an hour × planned efficiency, ILO Factory Improvement Toolset, “Line balancing: Sewing room operations”, 2019, p. 7, https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operations-pdfen.pdf, retrieved 2026-12-10; the comparison, the calculators as optional add-ons and ALB-SAM's own math taking precedence are the owner's decisions of 2026-12-31"
+          },
+          "noBlock": {
+            "given": "The cutting-room calculator's example file written as format 1, with no capacity block; one station of 0.3 min; shift 480 min, breaks 0 min, planned downtime 0 min, demand 1000 pieces, planned efficiency 80%",
+            "result": "No capacity answer: the comparison is skipped",
+            "source": "The calculators' conventions note, section 6, conventions version 1.4: a file without the capacity block stays format version 1; skipping the comparison is the owner's decision of 2026-12-31 that ALB-SAM runs on its own"
+          }
+        }
+      },
       "team": {
         "title": "Team mode and roles",
         "body": {
@@ -841,6 +869,7 @@
       "file_too_large": "The file is larger than {mb} MB.",
       "not_utf8": "The file is not UTF-8 text.",
       "not_json": "The file is not JSON.",
+      "too_deep": "The file is nested more than {limit} levels deep.",
       "repeated_key": "A key appears twice in one object.",
       "not_an_object": "The file is not a JSON object.",
       "not_a_balance_file": "Not a balance file of this app.",
@@ -851,6 +880,73 @@
       "sequence_not_loaded": "It balances {key} version {version}, which is not loaded: load that sequence version first.",
       "other_sequence": "It balances {key} version {version}, not {openKey} version {openVersion}, the one this balance is for."
     }
+  },
+  "calculators": {
+    "heading": "Calculator capacity (optional)",
+    "help": "The calculators are optional add-ons: ALB-SAM runs on its own without them. Load a hand-off file from the cutting-room or panel harness calculator to see its own capacity answer, in its own unit, a week, beside ALB-SAM's plan for this balance. One piece of this line counts as one of the calculator's units. Nothing is kept.",
+    "precedence": "Once a calculator's figures are loaded, ALB-SAM's own math governs every new calculation here. It may differ from the calculator, because ALB-SAM has variables or cases the calculator does not. That does not mean the calculator is wrong.",
+    "load": "Load a calculator's hand-off file",
+    "remove": "Remove the calculator's file",
+    "refused": "{name} was not loaded:",
+    "file": "{name}: from the {calculator} calculator, version {version}, made {made}, for the order {order} ({quantity} {unit}).",
+    "theirs": "The calculator's own answer",
+    "ours": "ALB-SAM's plan",
+    "capacity": "{name}: {value} {unit} a week, limited by {limit}",
+    "settings": "Its answer used {hours} hours a week at {pct}% efficiency, as its file says.",
+    "settingsArea": "Its limiting area, {limit}, used {hours} hours a week per person, and its answer {pct}% efficiency, as its file says.",
+    "none": "none given",
+    "plan": {
+      "value": "{value} {unit} a week: this balance's forecast, {hour} an hour, × the calculator's {hours} hours a week.",
+      "valueArea": "{value} {unit} a week: this balance's forecast, {hour} an hour, × the {hours} hours a week per person of the calculator's limiting area, {limit}.",
+      "no_station_time": "No figure: no station of this balance has time to work.",
+      "no_hours": "No weekly figure: the calculator's file gives no hours a week to put this plan in."
+    },
+    "above": "ALB-SAM's plan is above the calculator's capacity: as the calculator sees it, its area can't keep up with this plan.",
+    "within": "ALB-SAM's plan is within the calculator's capacity.",
+    "skipped": {
+      "no_capacity_block": "{name} carries no capacity answer, so the comparison is skipped. Nothing else changes.",
+      "no_reader": "{name} carries a capacity answer ALB-SAM does not read, so the comparison is skipped. Nothing else changes.",
+      "no_figure": "{name} gives no capacity figure (the calculator had no people for it), so the comparison is skipped. Nothing else changes."
+    },
+    "notes": "The calculator's own notes",
+    "math": {
+      "heading": "How ALB-SAM's plan a week is worked out",
+      "title": "ALB-SAM's plan in the calculator's week",
+      "plan": "ALB-SAM's plan a week",
+      "forecast": "Forecast per hour",
+      "hours": "Hours a week, from the calculator's file",
+      "hoursArea": "Hours a week per person of the limiting area, from the calculator's file"
+    },
+    "name": {
+      "cutting-room": "Cutting room",
+      "panel-harness-calculator": "Panel harness",
+      "thread-consumption-calculator": "Thread consumption",
+      "embroidery-calculator": "Embroidery"
+    },
+    "problem": {
+      "file_too_large": "The file is larger than {mb} MB.",
+      "not_utf8": "The file is not UTF-8 text.",
+      "not_json": "The file is not JSON.",
+      "too_deep": "The file is nested more than {limit} levels deep.",
+      "repeated_key": "A key appears twice in one object.",
+      "not_an_object": "{field}: not a JSON object.",
+      "newer": "{field}: version {value} is newer than the versions 1 and 2 this app reads.",
+      "not_supported": "{field}: not version 1 or 2, the versions this app reads.",
+      "rate_or_cost": "{field}: names a rate or a cost, and a hand-off file carries minutes and quantities only.",
+      "missing": "{field}: missing.",
+      "unknown_field": "{field}: not a field of a calculator's hand-off file.",
+      "blank": "{field}: blank.",
+      "not_text": "{field}: not text.",
+      "not_a_number": "{field}: not a number.",
+      "negative": "{field}: below 0.",
+      "too_large": "{field}: too large.",
+      "not_whole": "{field}: not a whole number.",
+      "not_a_list": "{field}: not a list, or too long.",
+      "block_needs_format_2": "{field}: a capacity block comes only in a format version 2 file.",
+      "format_2_needs_block": "{field}: a format version 2 file carries a capacity block, and this one has none.",
+      "not_an_area": "{field}: {value} is not one of its areas."
+    },
+    "pieces": "pieces"
   },
   "frontDoor": {
     "heading": "Can my line make it today?",
