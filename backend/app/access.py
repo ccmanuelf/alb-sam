@@ -10,7 +10,8 @@ needs before anyone signs in. In solo mode the one user is Admin; in team mode t
 account (app/accounts.py).
 
 In ALB-SAM a Reader opens the loaded sequences and reviews the front door's answer, with its balance, people,
-capacity and chart, and its exports, which carry no rate for a Reader. A Creator also loads sequences (a file, or the
+capacity and chart, and its exports, which carry no rate for a Reader, and compares a balance with a calculator's
+capacity answer, which keeps nothing. A Creator also loads sequences (a file, or the
 two samples), sets a scenario on the engineer screens, has its stations proposed, moves steps by hand and loads a
 balance file back: everything the engineer screens work out from the Creator's own inputs. Nothing a Reader or a
 Creator does is kept but a loaded sequence. A PowerUser also sees and edits the rate card and the cost view, the values
@@ -43,6 +44,8 @@ PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/front-door"): "reader",
     ("GET", "/api/front-door/export/{kind}"): "reader",
     ("POST", "/api/balance/file"): "reader",
+    # A calculator's hand-off file beside a balance the session sees (the front door's, or its own): nothing is kept.
+    ("POST", "/api/handoff/compare"): "reader",
     # A Creator also loads sequences, sets scenarios and edits balances by hand, and loads a balance file back.
     ("POST", "/api/sequences"): "creator",
     ("POST", "/api/samples"): "creator",

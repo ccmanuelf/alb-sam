@@ -792,6 +792,34 @@
           }
         }
       },
+      "calculators": {
+        "title": "Capacidad de las calculadoras (opcional)",
+        "body": {
+          "what": "Las calculadoras son complementos opcionales: ALB-SAM funciona sin ellas. Bajo la capacidad o la respuesta de la pantalla de inicio, cargue el archivo de traspaso de una calculadora de sala de corte o de arnés de tablero para ver su respuesta de capacidad, en su unidad, por semana, junto al plan de ALB-SAM para el balanceo mostrado: su pronóstico por hora × las horas por semana que usó la calculadora (para el arnés de tablero, las horas por semana por persona de su área limitante). Una pieza cuenta como una unidad de la calculadora. Un plan por encima de esa cifra se marca.",
+          "precedence": "Una vez cargadas las cifras de una calculadora, las cuentas propias de ALB-SAM rigen cada cálculo nuevo. Pueden diferir de la calculadora, porque ALB-SAM tiene variables o casos que la calculadora no tiene. Eso no quiere decir que la calculadora esté mal.",
+          "refused": "Un archivo sin respuesta de capacidad (formato 1) omite la comparación. Un formato más nuevo, una tarifa o un costo, o un campo escrito de otra forma se rechaza, nombrándolo. Las cifras se muestran redondeadas a 2 decimales, la mitad hacia arriba. No se guarda nada."
+        },
+        "formulas": {
+          "plan": "Plan de ALB-SAM por semana = ((Pronóstico por hora) × (Horas por semana, del archivo de la calculadora))"
+        },
+        "examples": {
+          "cutting": {
+            "given": "El archivo de ejemplo de la calculadora de sala de corte; una estación de 0,3 min; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 1000 piezas, eficiencia planeada 80%",
+            "result": "Sala de corte: 48846,26 piezas por semana, limitada por crew; plan de ALB-SAM 7360 piezas por semana; dentro de la capacidad de la calculadora",
+            "source": "Los archivos de ejemplo propios de las calculadoras, copiados byte por byte en backend/tests/fixtures/handoff/ (cutting-room-calculator commit 90d8739, panel-harness-calculator commit 4b40366); el plan de ALB-SAM se calcula con su pronóstico, 60 ÷ 0,3 = 200 piezas por hora × eficiencia planeada, ILO Factory Improvement Toolset, “Line balancing: Sewing room operations”, 2019, p. 7, https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operations-pdfen.pdf, consultado el 2026-12-10; la comparación, las calculadoras como complementos opcionales y la precedencia de las cuentas propias de ALB-SAM son decisiones del dueño del 2026-12-31"
+          },
+          "harness": {
+            "given": "El archivo de ejemplo de la calculadora de arnés de tablero; una estación de 0,3 min; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 1000 piezas, eficiencia planeada 80%",
+            "result": "Arnés de tablero: 29,81 panels por semana, limitada por Formboard area; plan de ALB-SAM 7360 panels por semana; por encima de la capacidad de la calculadora",
+            "source": "Los archivos de ejemplo propios de las calculadoras, copiados byte por byte en backend/tests/fixtures/handoff/ (cutting-room-calculator commit 90d8739, panel-harness-calculator commit 4b40366); el plan de ALB-SAM se calcula con su pronóstico, 60 ÷ 0,3 = 200 piezas por hora × eficiencia planeada, ILO Factory Improvement Toolset, “Line balancing: Sewing room operations”, 2019, p. 7, https://asiagarmenthub.net/resources/2021/sl8-line-balancing-sewing-room-operations-pdfen.pdf, consultado el 2026-12-10; la comparación, las calculadoras como complementos opcionales y la precedencia de las cuentas propias de ALB-SAM son decisiones del dueño del 2026-12-31"
+          },
+          "noBlock": {
+            "given": "El archivo de ejemplo de la calculadora de sala de corte escrito como formato 1, sin bloque de capacidad; una estación de 0,3 min; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 1000 piezas, eficiencia planeada 80%",
+            "result": "Sin respuesta de capacidad: la comparación se omite",
+            "source": "La nota de convenciones de las calculadoras, sección 6, versión de convenciones 1.4: un archivo sin el bloque de capacidad queda en la versión de formato 1; omitir la comparación es la decisión del dueño del 2026-12-31 de que ALB-SAM funcione sola"
+          }
+        }
+      },
       "team": {
         "title": "Modo de equipo y roles",
         "body": {
@@ -841,6 +869,7 @@
       "file_too_large": "El archivo pesa más de {mb} MB.",
       "not_utf8": "El archivo no es texto UTF-8.",
       "not_json": "El archivo no es JSON.",
+      "too_deep": "El archivo tiene más de {limit} niveles de anidación.",
       "repeated_key": "Una clave aparece dos veces en un mismo objeto.",
       "not_an_object": "El archivo no es un objeto JSON.",
       "not_a_balance_file": "No es un archivo de balanceo de esta aplicación.",
@@ -851,6 +880,73 @@
       "sequence_not_loaded": "Balancea {key} versión {version}, que no está cargada: cargue primero esa versión de la secuencia.",
       "other_sequence": "Balancea {key} versión {version}, no {openKey} versión {openVersion}, la de este balanceo."
     }
+  },
+  "calculators": {
+    "heading": "Capacidad de las calculadoras (opcional)",
+    "help": "Las calculadoras son complementos opcionales: ALB-SAM funciona sola sin ellas. Cargue un archivo de traspaso de la calculadora de sala de corte o de arnés de tablero para ver su propia respuesta de capacidad, en su propia unidad, por semana, junto al plan de ALB-SAM para este balanceo. Una pieza de esta línea cuenta como una unidad de la calculadora. No se guarda nada.",
+    "precedence": "Una vez cargadas las cifras de una calculadora, las cuentas propias de ALB-SAM rigen cada cálculo nuevo aquí. Pueden diferir de la calculadora, porque ALB-SAM tiene variables o casos que la calculadora no tiene. Eso no quiere decir que la calculadora esté mal.",
+    "load": "Cargar el archivo de traspaso de una calculadora",
+    "remove": "Quitar el archivo de la calculadora",
+    "refused": "{name} no se cargó:",
+    "file": "{name}: de la calculadora de {calculator}, versión {version}, hecho {made}, para el pedido {order} ({quantity} {unit}).",
+    "theirs": "La respuesta propia de la calculadora",
+    "ours": "El plan de ALB-SAM",
+    "capacity": "{name}: {value} {unit} por semana, limitada por {limit}",
+    "settings": "Su respuesta usó {hours} horas por semana al {pct}% de eficiencia, según su archivo.",
+    "settingsArea": "Su área limitante, {limit}, usó {hours} horas por semana por persona, y su respuesta un {pct}% de eficiencia, según su archivo.",
+    "none": "no dado",
+    "plan": {
+      "value": "{value} {unit} por semana: el pronóstico de este balanceo, {hour} por hora, × las {hours} horas por semana de la calculadora.",
+      "valueArea": "{value} {unit} por semana: el pronóstico de este balanceo, {hour} por hora, × las {hours} horas por semana por persona del área limitante de la calculadora, {limit}.",
+      "no_station_time": "Sin cifra: ninguna estación de este balanceo tiene tiempo de trabajo.",
+      "no_hours": "Sin cifra por semana: el archivo de la calculadora no da horas por semana para poner este plan."
+    },
+    "above": "El plan de ALB-SAM está por encima de la capacidad de la calculadora: según la calculadora, su área no alcanza este plan.",
+    "within": "El plan de ALB-SAM está dentro de la capacidad de la calculadora.",
+    "skipped": {
+      "no_capacity_block": "{name} no trae respuesta de capacidad, así que la comparación se omite. Nada más cambia.",
+      "no_reader": "{name} trae una respuesta de capacidad que ALB-SAM no lee, así que la comparación se omite. Nada más cambia.",
+      "no_figure": "{name} no da cifra de capacidad (la calculadora no tenía personas para ella), así que la comparación se omite. Nada más cambia."
+    },
+    "notes": "Las notas propias de la calculadora",
+    "math": {
+      "heading": "Cómo se calcula el plan de ALB-SAM por semana",
+      "title": "El plan de ALB-SAM en la semana de la calculadora",
+      "plan": "Plan de ALB-SAM por semana",
+      "forecast": "Pronóstico por hora",
+      "hours": "Horas por semana, del archivo de la calculadora",
+      "hoursArea": "Horas por semana por persona del área limitante, del archivo de la calculadora"
+    },
+    "name": {
+      "cutting-room": "Sala de corte",
+      "panel-harness-calculator": "Arnés de tablero",
+      "thread-consumption-calculator": "Consumo de hilo",
+      "embroidery-calculator": "Bordado"
+    },
+    "problem": {
+      "file_too_large": "El archivo pesa más de {mb} MB.",
+      "not_utf8": "El archivo no es texto UTF-8.",
+      "not_json": "El archivo no es JSON.",
+      "too_deep": "El archivo tiene más de {limit} niveles de anidación.",
+      "repeated_key": "Una clave aparece dos veces en un mismo objeto.",
+      "not_an_object": "{field}: no es un objeto JSON.",
+      "newer": "{field}: la versión {value} es más nueva que las versiones 1 y 2 que lee esta aplicación.",
+      "not_supported": "{field}: no es la versión 1 ni la 2, las que lee esta aplicación.",
+      "rate_or_cost": "{field}: nombra una tarifa o un costo, y un archivo de traspaso lleva solo minutos y cantidades.",
+      "missing": "{field}: falta.",
+      "unknown_field": "{field}: no es un campo del archivo de traspaso de una calculadora.",
+      "blank": "{field}: en blanco.",
+      "not_text": "{field}: no es texto.",
+      "not_a_number": "{field}: no es un número.",
+      "negative": "{field}: menor que 0.",
+      "too_large": "{field}: demasiado grande.",
+      "not_whole": "{field}: no es un número entero.",
+      "not_a_list": "{field}: no es una lista, o es demasiado larga.",
+      "block_needs_format_2": "{field}: un bloque de capacidad solo va en un archivo de la versión de formato 2.",
+      "format_2_needs_block": "{field}: un archivo de la versión de formato 2 trae un bloque de capacidad, y este no tiene.",
+      "not_an_area": "{field}: {value} no es una de sus áreas."
+    },
+    "pieces": "piezas"
   },
   "frontDoor": {
     "heading": "¿Mi línea lo puede hacer hoy?",

@@ -80,7 +80,23 @@ that save. Costs are worked exactly and shown rounded half up to 2 decimals, wit
 for the rate card, `may_see_rates` in `backend/app/access.py`, and on the page `maySeeRates`). The front door's exports carry the cost lines only for a
 user who may see rates; they price the proposed balance, the people it needs, and their cost lines say so. Set `ALB_SAM_DEMO=1` for the public demo: the cost view then shows placeholder rates, made up
 and labelled as placeholders on the page and in the exports, and keeps no card; a real install starts with no rates
-and the view asks for them. Calculator limits (SPEC S8) come in a later piece.
+and the view asks for them.
+Calculator capacity (SPEC S8), in `backend/app/handoff.py`: the calculators are optional add-ons, and ALB-SAM runs
+every calculation on its own without them. Under capacity, and under the front door's answer, a hand-off file from the
+cutting-room or panel harness calculator can be loaded beside the balance shown. Its own capacity answer (format
+version 2's `capacity` block) is shown as the calculator wrote it, in its own unit, a week, rounded half up to 2 places
+for display: the cutting room's example file reads "Cutting room: 48846.26 pieces a week, limited by crew", the panel
+harness's "Panel harness: 29.81 panels a week, limited by Formboard area". Beside it stands ALB-SAM's plan, the
+balance's own forecast (slowest station × planned efficiency, the capacity panel's figure) × the hours a week the
+calculator's answer used (the cutting room's `hours_per_week`; for the panel harness, whose block has no hours of its
+own, the limiting area's `hours_per_person_week`, and the screen names it so), one piece counted as one of the calculator's units, with a plain flag when the plan is above
+the calculator's figure. ALB-SAM does no arithmetic on the calculator's capacity figure, only compares with it. Once a calculator's figures are
+loaded, ALB-SAM's own math governs every new calculation; it may differ from the calculator, because ALB-SAM has
+variables or cases the calculator does not, and that does not mean the calculator is wrong (the owner, 2026-12-31). A
+file with no block (format 1, as the thread and embroidery calculators write) is shown and the comparison skipped. The
+reader is ALB-SAM's own, small, and checks the envelope the calculators' conventions note sets (section 6, version
+1.4); a newer format, a key that names a rate or a cost, or a field written another way is refused by name. Nothing is
+kept, and the exports are unchanged. The calculators' example files are in `backend/tests/fixtures/handoff/`.
 Team mode and roles (SPEC S7, D5, AC7), in `backend/app/access.py` and `backend/app/accounts.py`, the same rules as
 the Sequence builder's. In solo mode, the default, the app runs on its user's own machine with no sign-in, and that one
 user is Admin. One permission table maps every route to the least of four roles that may call it, checked before the
@@ -297,8 +313,27 @@ cálculo a un toque. Solo un PowerUser o un Admin ve tarifas y costos (la entrad
 tarifas, `may_see_rates` en `backend/app/access.py`, y en la página `maySeeRates`). Las exportaciones de la pantalla de inicio llevan
 las líneas de costo solo para un usuario que puede ver tarifas. Con `ALB_SAM_DEMO=1`, para la demostración pública, la
 vista de costo muestra tarifas de ejemplo, inventadas y señaladas como tales en la página y en las exportaciones, y no
-guarda ninguna tarjeta; una instalación real empieza sin tarifas y la vista las pide. Los límites de las calculadoras
-(SPEC S8) vienen en una parte posterior.
+guarda ninguna tarjeta; una instalación real empieza sin tarifas y la vista las pide.
+La capacidad de las calculadoras (SPEC S8), en `backend/app/handoff.py`: las calculadoras son complementos opcionales,
+y ALB-SAM hace cada cálculo por sí sola sin ellas. Bajo la capacidad, y bajo la respuesta de la pantalla de inicio, se
+puede cargar un archivo de traspaso de la calculadora de sala de corte o de arnés de tablero junto al balanceo
+mostrado. Su propia respuesta de capacidad (el bloque `capacity` de la versión de formato 2) se muestra como la
+calculadora la escribió, en su propia unidad, por semana, redondeada a 2 decimales, la mitad hacia arriba, solo para
+mostrarla: el archivo de ejemplo de la sala de corte da "Sala de corte: 48846,26 piezas por semana, limitada por crew",
+el del arnés de tablero "Arnés de tablero: 29,81 panels por semana, limitada por Formboard area". Junto a ella está el
+plan de ALB-SAM, el pronóstico propio del balanceo (estación más lenta × eficiencia planeada, la cifra del panel de
+capacidad) × las horas por semana que usó la respuesta de la calculadora (las `hours_per_week` de la sala de corte; para
+el arnés de tablero, cuyo bloque no tiene horas propias, las `hours_per_person_week` de su área limitante, y la pantalla
+lo dice así), contando una pieza como una unidad de la
+calculadora, con una marca clara cuando el plan está por encima de la cifra de la calculadora. ALB-SAM no hace ninguna cuenta
+con la cifra de capacidad de la calculadora, solo compara con ella. Una vez cargadas las cifras de una calculadora, las cuentas propias de ALB-SAM rigen
+cada cálculo nuevo; pueden diferir de la calculadora, porque ALB-SAM tiene variables o casos que la calculadora no
+tiene, y eso no quiere decir que la calculadora esté mal (el dueño, 2026-12-31). Un archivo sin el bloque (formato 1,
+como lo escriben las calculadoras de hilo y de bordado) se muestra y la comparación se omite. El lector es propio de
+ALB-SAM, pequeño, y revisa el sobre que fija la nota de convenciones de las calculadoras (sección 6, versión 1.4); un
+formato más nuevo, una clave que nombra una tarifa o un costo, o un campo escrito de otra forma se rechaza, nombrándolo.
+No se guarda nada, y las exportaciones no cambian. Los archivos de ejemplo de las calculadoras están en
+`backend/tests/fixtures/handoff/`.
 
 El modo de equipo y los roles (SPEC S7, D5, AC7) están en `backend/app/access.py` y `backend/app/accounts.py`, con las
 mismas reglas que el Sequence builder. En modo individual, el predeterminado, la aplicación corre en la máquina de su

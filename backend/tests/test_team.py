@@ -127,6 +127,7 @@ MATRIX: list[tuple[str, str, Any, int]] = [
     ("GET", "/api/front-door/export/csv?key=nope&version=1&people_present=2&shift_min=480&breaks_min=40"
             "&downtime_min=0&demand_pieces=85&efficiency_pct=85&bundle_pieces=12", None, 404),
     ("POST", "/api/balance/file", {}, 422),
+    ("POST", "/api/handoff/compare", {}, 422),
     ("POST", "/api/sequences", b"{}", 422),
     ("POST", "/api/samples", None, 200),
     ("POST", "/api/takt", {}, 422),

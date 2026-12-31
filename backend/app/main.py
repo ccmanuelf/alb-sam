@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Mount
 
-from app import access, balance_file, costing, demo as demo_copies, exports, front_door, samples
+from app import access, balance_file, costing, demo as demo_copies, exports, front_door, handoff, samples
 from app.accounts import COOKIE, Accounts
 from app.accounts import Refused as AccountRefused
 from app.balance import BadRequest, MoveRefused, propose, restation, restation_timed
@@ -45,6 +45,9 @@ DEMO_ENV = "ALB_SAM_DEMO"
 # engineer switch, and the session's answer saying whether this is the public demo, which offers no team mode.
 # How much of a JSON body the account routes read: a name, a role and a password fit many times over.
 MAX_ACCOUNT_BODY = 16 * 1024
+# How much of a comparison with a calculator's hand-off file is read: the file's text, at most the reader's limit, once
+# written as a JSON string (its quotes escaped), and the balance beside it.
+MAX_HANDOFF_BODY = 3 * MAX_FILE_BYTES
 
 
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None,
@@ -339,6 +342,37 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         text = await file_body(request, balance_file.BalanceFileRefused)
         expected = (key, version) if key is not None and version is not None else None
         return balance_file.read(text, expected, store().file, NotFound, _now())
+
+    @app.post("/api/handoff/compare")
+    async def compare_handoff(request: Request) -> dict[str, Any]:
+        # A calculator's hand-off file (its text, as the page read it from the chosen file) beside the page's balance:
+        # the file checked, and its capacity answer, when it has one, beside ALB-SAM's own plan (app/handoff.py). The
+        # body is read up to its limit, so a larger one is refused without being held whole. Nothing is kept.
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_HANDOFF_BODY:
+                raise handoff.HandoffRefused([{"field": "file", "reason": "file_too_large",
+                                               "limit_mb": MAX_FILE_BYTES // (1024 * 1024)}])
+        # Parsed as plain JSON, its nesting held to the file's own limit (balance_file.too_deep), so a body nested past
+        # Python's recursion limit is refused by name rather than failing the route.
+        deep = handoff.HandoffRefused([{"field": "request", "reason": "too_deep", "limit": balance_file.MAX_DEPTH}])
+        try:
+            parsed = json.loads(bytes(body).decode("utf-8"))
+        except RecursionError:
+            raise deep from None
+        except (UnicodeDecodeError, ValueError):
+            parsed = None
+        if balance_file.too_deep(parsed):
+            raise deep
+        if isinstance(parsed, dict) and isinstance(parsed.get("file"), str) and len(parsed["file"].encode()) > MAX_FILE_BYTES:
+            raise handoff.HandoffRefused([{"field": "file", "reason": "file_too_large",
+                                           "limit_mb": MAX_FILE_BYTES // (1024 * 1024)}])
+        return handoff.compare(parsed, stored)
+
+    @app.exception_handler(handoff.HandoffRefused)
+    def handoff_refused(_request: Any, exc: handoff.HandoffRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"handoff_refused": exc.problems})
 
     @app.post("/api/samples")
     def load_samples() -> JSONResponse:

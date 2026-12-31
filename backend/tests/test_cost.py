@@ -34,6 +34,9 @@ from tests.test_balance import sequence, step
 from tests.test_exports import pdf_text
 from tests.test_team import team_up
 
+# A calculator's hand-off file, the cutting room's own example (tests/fixtures/handoff/SOURCES.md).
+HANDOFF = (Path(__file__).resolve().parent / "fixtures" / "handoff" / "cutting-room-handoff.json").read_text(encoding="utf-8")
+
 # Shift 60 min, no breaks or downtime, 1000 pieces: the volume is the demand.
 SCENARIO = {"shift_min": 60, "breaks_min": 0, "downtime_min": 0, "demand_pieces": 1000, "efficiency_pct": 100,
             "bundle_pieces": 12}
@@ -362,6 +365,7 @@ def test_no_other_route_returns_a_rate(fresh: tuple[str, int], site: Path, tmp_p
             ("POST", "/api/balance/file/read", "/api/balance/file/read?key=cost-two&version=1",
              json.dumps(file).encode()),
             ("POST", "/api/front-door", "/api/front-door", door),
+            ("POST", "/api/handoff/compare", "/api/handoff/compare", {**request, "file": HANDOFF}),
             ("GET", "/api/accounts", "/api/accounts", None)):
         status, answer = call(fresh, method, url, body, token=token)
         allowed = access.allows({"role": role}, method, path)

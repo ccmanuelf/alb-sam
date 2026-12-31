@@ -1,0 +1,33 @@
+{
+  "file": {
+    "calculator": "panel-harness-calculator",
+    "format_version": 2,
+    "conventions_version": "1.4",
+    "app_version": "1.1.0",
+    "created_at": "2026-12-31T20:43:49.440581+00:00",
+    "order": {
+      "name": "Example order 1",
+      "quantity": "4",
+      "unit": "panels per week"
+    },
+    "flags": [
+      "Shipped estimates in use, not measured values: Allowance (PF&D), Target efficiency, Ramp weeks, Wire waste and service loop, Tie spacing, Tie waste, Tie-wrap size split, Consumables per unit.",
+      "Elevations is an estimate (estimated count).",
+      "Default used: crew = learning",
+      "Default used: job_units = 1"
+    ]
+  },
+  "comparison": {
+    "kind": "harness",
+    "unit": "panels",
+    "per_week": "29.81",
+    "limited_by": "Formboard area",
+    "hours_per_week": "46",
+    "efficiency_pct": "85",
+    "plan_per_hour": "50",
+    "plan_per_week": "2300",
+    "plan_reason": null,
+    "above": true
+  },
+  "skipped": null
+}

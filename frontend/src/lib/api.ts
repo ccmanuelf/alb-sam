@@ -329,9 +329,56 @@ export interface FileProblem {
   version?: number
   open_key?: string
   open_version?: number
+  limit?: number
   limit_mb?: number
   byte?: number
   check?: string
+}
+
+/** What the backend refused in a calculator's hand-off file (backend/app/handoff.py), named, worded by the page. */
+export interface HandoffProblem {
+  field: string
+  reason: string
+  value?: string | number | null
+  limit?: number
+  limit_mb?: number
+  key?: string
+}
+
+/** A calculator's hand-off file as the backend read it: who wrote it, when, for which order, and its own notes. */
+export interface HandoffFile {
+  calculator: string
+  format_version: number
+  conventions_version: string
+  app_version: string
+  created_at: string
+  order: { name: string, quantity: string, unit: string }
+  flags: string[]
+}
+
+/**
+ * The calculator's own capacity answer beside ALB-SAM's plan (backend/app/handoff.py): the calculator's figure a week
+ * in its own unit, as written and rounded for display, and ALB-SAM's forecast per hour, the capacity panel's, put in
+ * the calculator's week. `above` is null when ALB-SAM has no weekly figure (`plan_reason` says why).
+ */
+export interface HandoffComparison {
+  kind: 'cutting' | 'harness'
+  unit: string
+  per_week: string
+  limited_by: string
+  hours_per_week: string | null
+  efficiency_pct: string | null
+  plan_per_hour: string | null
+  plan_per_week: string | null
+  plan_reason: 'no_station_time' | 'no_hours' | null
+  above: boolean | null
+}
+
+export interface HandoffAnswer {
+  file: HandoffFile
+  /** Null when the comparison is skipped: `skipped` says why. */
+  comparison: HandoffComparison | null
+  skipped: 'no_capacity_block' | 'no_reader' | 'no_figure' | null
 }
 
 /** A balance file read back: the inputs that restore the balance, and whether its figures are the ones worked out now. */
@@ -491,7 +538,7 @@ export interface RateCardStale {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = [], readonly fileRefused: FileProblem[] = [], readonly rateCardRefused: RateCardProblem[] = [], readonly rateCardStale: RateCardStale | null = null) {
+  constructor(readonly status: number, readonly messages: string[], readonly refused: TaktProblem[] = [], readonly moveRefused: MoveProblem[] = [], readonly skillRefused: SkillProblem[] = [], readonly actualRefused: ActualProblem[] = [], readonly fileRefused: FileProblem[] = [], readonly rateCardRefused: RateCardProblem[] = [], readonly rateCardStale: RateCardStale | null = null, readonly handoffRefused: HandoffProblem[] = []) {
     super(messages.join('; '))
   }
 }
@@ -534,7 +581,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
           ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
           : [`HTTP ${response.status}`]
     const list = (name: string) => (Array.isArray(body?.[name]) ? body[name] : [])
-    throw new ApiError(response.status, messages, list('refused'), list('move_refused'), list('skill_refused'), list('actual_refused'), list('balance_file_refused'), list('rate_card_refused'), body?.rate_card_stale ?? null)
+    throw new ApiError(response.status, messages, list('refused'), list('move_refused'), list('skill_refused'), list('actual_refused'), list('balance_file_refused'), list('rate_card_refused'), body?.rate_card_stale ?? null, list('handoff_refused'))
   }
   return body as T
 }
@@ -634,6 +681,11 @@ export const api = {
     })
     return `/api/front-door/export/${kind}?${query}`
   },
+  // A calculator's hand-off file (its text) beside a balance: the file checked, and its capacity answer beside ALB-SAM's
+  // plan for the balance, worked out again by the backend. Nothing is kept. A refused file comes back as ApiError, its
+  // problems in `handoffRefused`.
+  compareHandoff: (file: string, sequence: SequenceRef, scenario: TaktInputs, stations: string[][], skill: Skill) =>
+    call<HandoffAnswer>('/api/handoff/compare', json('POST', { file, sequence, scenario, stations, skill })),
   // A balance file read back for the open sequence's balance: refused by name, in `fileRefused`, when it is not one,
   // or balances another or an unloaded sequence version.
   readBalanceFile: (file: Blob, open: SequenceRef) =>

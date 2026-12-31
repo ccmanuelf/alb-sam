@@ -202,6 +202,15 @@ def slowest(stations: list[dict[str, Any]]) -> tuple[Fraction, Fraction, dict[st
     return min(outputs, key=lambda item: item[0]) if outputs else None
 
 
+def forecast_per_hour(stations: list[dict[str, Any]], scenario: dict[str, Any]) -> Fraction | None:
+    """The forecast per hour, exact: (the slowest station's output per hour) × (planned efficiency, as a decimal); None
+    when no station has time to work. The one place the line's forecast is worked out: the line's capacity figures and the
+    comparison with a calculator's capacity answer (app/handoff.py) both use it (each station's own row works its
+    forecast inline)."""
+    picked = slowest(stations)
+    return None if picked is None else picked[0] * exact_value(scenario, "efficiency")
+
+
 def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[str, Any],
              actual: dict[str, Any] | None) -> dict[str, Any]:
     """Output from the slowest station, the balance measures and, when given, the actual result's efficiencies.
@@ -238,7 +247,7 @@ def capacity(stations: list[dict[str, Any]], labour: Fraction, scenario: dict[st
 
     output, cycle, bottleneck = picked
     theoretical_hour = theoretical(operators, labour)
-    forecast = output * efficiency
+    forecast = forecast_per_hour(stations, scenario)
     demand_hour = demand * 60 / available
     short = forecast * hours < demand
     line = {

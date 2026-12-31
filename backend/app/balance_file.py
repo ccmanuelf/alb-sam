@@ -85,14 +85,36 @@ def _constant(name: str) -> Any:
     raise ValueError(name)
 
 
+MAX_DEPTH = 64
+
+
+def too_deep(value: Any, limit: int = MAX_DEPTH) -> bool:
+    """Whether lists and objects are nested more than `limit` levels deep in the value, walked without recursion, so
+    the walks that follow (money_keys among them) never meet a depth past Python's own limit."""
+    stack = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, (dict, list)):
+            if depth > limit:
+                return True
+            stack.extend((child, depth + 1) for child in (item.values() if isinstance(item, dict) else item))
+    return False
+
+
 def parse_json(text: str) -> Any:
-    """The text as JSON: no NaN or Infinity, no key twice in one object. A failure is refused by name."""
+    """The text as JSON: no NaN or Infinity, no key twice in one object, nested no more than MAX_DEPTH levels deep. A
+    failure is refused by name."""
     try:
-        return json.loads(text, parse_constant=_constant, object_pairs_hook=_no_repeats)
+        data = json.loads(text, parse_constant=_constant, object_pairs_hook=_no_repeats)
     except _Repeated as exc:
         raise BalanceFileRefused([{"field": "file", "reason": "repeated_key", "key": str(exc)[:64]}]) from exc
-    except (ValueError, RecursionError) as exc:
+    except RecursionError as exc:
+        raise BalanceFileRefused([{"field": "file", "reason": "too_deep", "limit": MAX_DEPTH}]) from exc
+    except ValueError as exc:
         raise BalanceFileRefused([{"field": "file", "reason": "not_json"}]) from exc
+    if too_deep(data):
+        raise BalanceFileRefused([{"field": "file", "reason": "too_deep", "limit": MAX_DEPTH}])
+    return data
 
 
 def export(body: Any, file_text: Any, created_at: str) -> dict[str, Any]:

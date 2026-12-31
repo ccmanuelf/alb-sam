@@ -61,6 +61,12 @@ placeholder rates (【C】); other roles never see rates (【M】 Dec 26).
 ### S8 — Calculator limits
 Given a cutting-room hand-off (order hours) or a harness crew capacity, when it is loaded, then it caps the plan
 beside the balance (【M】 Dec 25).
+Dec 31, 2026: the cutting-room and panel-harness calculators send their own capacity answer in the hand-off file and
+ALB-SAM only compares it with its own plan and flags a plan above it (【M】 *"Yes, that is fine."*); the calculators are
+optional (【M】 *"the calculators are add-ons hence optional. If I user only wants to use the ALB-SAM app but it is not
+interested on the add-ons, then the user should be able to use the app on its own."*); ALB-SAM's own math takes
+precedence (【M】 *"once the data from the calculators is imported or pulled into the CORE apps, then the CORE apps take
+priority and precedence. ... That doesn't make the calculator as incorrect or defective, and must be clear on that."*).
 
 ### S9 — Errors
 A sequence file that fails the format v1 reader is refused row by row with messages that name the step; a scenario
