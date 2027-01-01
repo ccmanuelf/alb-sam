@@ -576,7 +576,7 @@
         "title": "Stations and hand moves",
         "body": {
           "allowed": "Allowed minutes are the file's basic minutes plus personal and fatigue, and machine delay for machine steps. Shown exactly, a bundle step's minutes per bundle too; its share per piece rounds half up to 2 places from the exact value.",
-          "method": "Stations are proposed by ranked positional weight. Heaviest first, each step goes to the first station, not before its predecessors', within the target cycle, else to a new station. A step longer than the target cycle gets its own station, flagged. Several steps with no links between them are flagged: stations may break the build order.",
+          "method": "Stations are proposed by ranked positional weight. Heaviest first, each step goes to the first station, not before its predecessors', within the target cycle, else to a new station. A step longer than the target cycle gets its own station, flagged. A sequence without any step links is flagged: stations may break the build order.",
           "moves": "On the chart, click a step, then another station's bar or New station; Escape or a second click clears it. The form below does it by keyboard. A move putting a step before one it must follow is refused, naming both; one past the target line is made and flagged. A changed scenario keeps your stations. Balances are not saved."
         },
         "formulas": {
