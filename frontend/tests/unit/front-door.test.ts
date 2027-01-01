@@ -124,6 +124,8 @@ describe('the front door screen', () => {
     await settle()
 
     expect(host.querySelector('[data-testid="none-released"]')?.textContent).toMatch(/^No released sequence is loaded yet\./)
+    // The other core apps and the calculators, the whole list, even before a sequence is loaded (tests/unit/works-with.test.ts).
+    expect([...host.querySelectorAll('[data-testid="works-with"] [data-group]')].map(group => group.getAttribute('data-group'))).toEqual(['before', 'after', 'optional'])
     host.querySelector<HTMLButtonElement>('[data-testid="load-samples"]')!.click()
     await settle()
     expect(host.querySelector<HTMLSelectElement>('[data-testid="front-pick"]')!.value).toBe('sample-basic-t-shirt-1')
@@ -149,6 +151,9 @@ describe('the front door screen', () => {
     expect(host.querySelector('[data-testid="front-chart"]')).not.toBeNull()
     expect([...host.querySelectorAll('[data-testid="front-exports"] [data-export]')].map(el => el.getAttribute('data-export'))).toEqual(['csv', 'xlsx', 'pdf', 'json'])
     expect(host.querySelector('a[data-export="csv"]')?.getAttribute('href')).toBe(api.frontDoorExportUrl('csv', noAnswer, 'en'))
+    // One list on the page: the calculator panel under the answer leaves its calculators to the front door's own.
+    expect(host.querySelectorAll('[data-testid="works-with"]')).toHaveLength(1)
+    expect(host.querySelector('[data-testid="calculators"] [data-testid="works-with"]')).toBeNull()
   })
 
   it('names each refused input, the people present among them', async () => {

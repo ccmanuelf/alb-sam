@@ -90,6 +90,9 @@ with zero available time or zero demand is refused before any division.
 - No step needs an engineer. Each step has a default owner among line leader, supervisor, planner-scheduler and
   operations manager; "engineer" is an optional role, off by default. Where a step needs trained judgment, the app
   carries it as a safe default, a plain guide or a guard (【M】 Dec 26).
+- Jan 1, 2027: each core app suggests the others (【M】 *"it would be recommended that each CORE app suggests the user
+  to pull or use the other CORE apps and understand their dependence and precedence. So the user can build their
+  entire toolset."*).
 
 ## Goals
 

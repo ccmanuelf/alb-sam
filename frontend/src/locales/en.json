@@ -820,6 +820,15 @@
           }
         }
       },
+      "apps": {
+        "title": "Works with the other apps",
+        "body": {
+          "chain": "ALB-SAM works on its own, with its sample t-shirts, and is one of a family of core apps. The Sequence builder comes first and saves the released sequence file ALB-SAM loads. ALB-SAM saves the balance file. The planned VSM builder reads it, or the sequence file when there is no balance; the planned Layout builder and Line simulator each read a sequence file, a balance file or a VSM map.",
+          "optional": "The cutting-room and panel harness calculators are optional: load their hand-off file under capacity to compare. The embroidery and thread consumption calculators feed the Sequence builder, not ALB-SAM.",
+          "precedence": "The app that reads a file works it out with its own math: ALB-SAM never edits a sequence, and once a file is loaded, ALB-SAM's math governs here. On screen, \"Works with the other apps\" links each released app; a planned one is not released yet."
+        },
+        "examples": {}
+      },
       "team": {
         "title": "Team mode and roles",
         "body": {
@@ -947,6 +956,51 @@
       "not_an_area": "{field}: {value} is not one of its areas."
     },
     "pieces": "pieces"
+  },
+  "works": {
+    "heading": "Works with the other apps",
+    "lead": "ALB-SAM works on its own, with its two sample t-shirts. To build the whole toolset, bring each file on: ALB-SAM reads the Sequence builder's sequence; the VSM builder reads the balance (or a sequence when there is no balance); the Layout builder and the Line simulator take a sequence, a balance or a VSM map. The calculators are optional.",
+    "group": {
+      "before": "Comes before ALB-SAM",
+      "after": "Comes after ALB-SAM",
+      "optional": "Optional add-ons"
+    },
+    "app": {
+      "sequenceBuilder": {
+        "name": "Sequence builder",
+        "adds": "writes a product's steps in order, with their minutes.",
+        "file": "Bring its released sequence file here."
+      },
+      "vsmBuilder": {
+        "name": "VSM builder",
+        "adds": "draws the line's value stream map.",
+        "file": "Take this app's balance file to it; with no balance, it takes the sequence file."
+      },
+      "layoutBuilder": {
+        "name": "Layout builder",
+        "adds": "lays out the stations on the floor.",
+        "file": "Take this app's balance file to it (it also takes a sequence file or a VSM map)."
+      },
+      "lineSimulator": {
+        "name": "Line simulator",
+        "adds": "runs the line over time, with its variation and queues.",
+        "file": "Take this app's balance file to it (it also takes a sequence file or a VSM map)."
+      },
+      "cuttingRoom": {
+        "name": "Cutting-room calculator",
+        "adds": "works out the cutting room's capacity a week.",
+        "file": "Optional: bring its hand-off file to compare its capacity with this plan."
+      },
+      "panelHarness": {
+        "name": "Panel harness calculator",
+        "adds": "works out a panel harness area's capacity a week.",
+        "file": "Optional: bring its hand-off file to compare its capacity with this plan."
+      }
+    },
+    "get": "Get {name}",
+    "getNamed": "Get {name} (opens in a new tab)",
+    "planned": "Planned: not released yet",
+    "precedence": "The app that reads a file works it out with its own math. ALB-SAM never edits a sequence, and once a file is loaded here, ALB-SAM's math governs; that does not make the other app wrong."
   },
   "frontDoor": {
     "heading": "Can my line make it today?",

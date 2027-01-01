@@ -820,6 +820,15 @@
           }
         }
       },
+      "apps": {
+        "title": "Funciona con las otras aplicaciones",
+        "body": {
+          "chain": "ALB-SAM funciona sola, con sus camisetas de muestra, y es una de una familia de aplicaciones base. Primero va el Sequence builder, que guarda el archivo de secuencia liberado que ALB-SAM carga. ALB-SAM guarda el archivo de balanceo. El VSM builder planeado lo lee, o el archivo de secuencia si no hay balanceo; el Layout builder y el Line simulator planeados leen cada uno un archivo de secuencia, un archivo de balanceo o un mapa VSM.",
+          "optional": "Las calculadoras de sala de corte y de arnés de tablero son opcionales: cargue su archivo de traspaso bajo la capacidad para comparar. Las calculadoras de bordado y de consumo de hilo alimentan al Sequence builder, no a ALB-SAM.",
+          "precedence": "La aplicación que lee un archivo lo calcula con sus propias cuentas: ALB-SAM nunca edita una secuencia, y una vez cargado un archivo, rigen aquí las cuentas de ALB-SAM. En pantalla, \"Funciona con las otras aplicaciones\" enlaza cada aplicación publicada; una planeada aún no se publica."
+        },
+        "examples": {}
+      },
       "team": {
         "title": "Modo de equipo y roles",
         "body": {
@@ -947,6 +956,51 @@
       "not_an_area": "{field}: {value} no es una de sus áreas."
     },
     "pieces": "piezas"
+  },
+  "works": {
+    "heading": "Funciona con las otras aplicaciones",
+    "lead": "ALB-SAM funciona sola, con sus dos camisetas de muestra. Para armar todo el juego de herramientas, lleve cada archivo a la siguiente: ALB-SAM lee la secuencia del Sequence builder; el VSM builder lee el balanceo (o una secuencia si no hay balanceo); el Layout builder y el Line simulator toman una secuencia, un balanceo o un mapa VSM. Las calculadoras son opcionales.",
+    "group": {
+      "before": "Va antes de ALB-SAM",
+      "after": "Va después de ALB-SAM",
+      "optional": "Complementos opcionales"
+    },
+    "app": {
+      "sequenceBuilder": {
+        "name": "Sequence builder",
+        "adds": "escribe los pasos de un producto en orden, con sus minutos.",
+        "file": "Traiga aquí su archivo de secuencia liberado."
+      },
+      "vsmBuilder": {
+        "name": "VSM builder",
+        "adds": "dibuja el mapa de flujo de valor de la línea.",
+        "file": "Llévele el archivo de balanceo de esta aplicación; sin balanceo, toma el archivo de secuencia."
+      },
+      "layoutBuilder": {
+        "name": "Layout builder",
+        "adds": "acomoda las estaciones en la planta.",
+        "file": "Llévele el archivo de balanceo de esta aplicación (también toma un archivo de secuencia o un mapa VSM)."
+      },
+      "lineSimulator": {
+        "name": "Line simulator",
+        "adds": "corre la línea en el tiempo, con su variación y sus colas.",
+        "file": "Llévele el archivo de balanceo de esta aplicación (también toma un archivo de secuencia o un mapa VSM)."
+      },
+      "cuttingRoom": {
+        "name": "Calculadora de sala de corte",
+        "adds": "calcula la capacidad por semana de la sala de corte.",
+        "file": "Opcional: traiga su archivo de traspaso para comparar su capacidad con este plan."
+      },
+      "panelHarness": {
+        "name": "Calculadora de arnés de tablero",
+        "adds": "calcula la capacidad por semana de un área de arnés de tablero.",
+        "file": "Opcional: traiga su archivo de traspaso para comparar su capacidad con este plan."
+      }
+    },
+    "get": "Obtener {name}",
+    "getNamed": "Obtener {name} (se abre en una pestaña nueva)",
+    "planned": "Planeada: aún no se publica",
+    "precedence": "La aplicación que lee un archivo lo calcula con sus propias cuentas. ALB-SAM nunca edita una secuencia, y una vez cargado aquí un archivo, rigen las cuentas de ALB-SAM; eso no quiere decir que la otra aplicación esté mal."
   },
   "frontDoor": {
     "heading": "¿Mi línea lo puede hacer hoy?",

@@ -134,6 +134,27 @@ export as many times as you like." and that what a visitor loads or types goes t
 The Guide button in the app bar opens the User Guide, in English and Spanish: one section per feature, with its
 formulas and worked examples, each with its source. What it will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
+## Works with the other apps
+
+ALB-SAM works on its own, with its two sample t-shirts, and is one of a family of core apps. On screen, "Works with the
+other apps" (at the front door's foot, beside loading a sequence, the balance file and calculator capacity) names each
+one, what it adds and the file to bring or take. ALB-SAM reads the Sequence builder's sequence; the VSM builder reads the
+balance (or a sequence when there is no balance); the Layout builder and the Line simulator take a sequence, a balance
+or a VSM map:
+
+- Before ALB-SAM: the [Sequence builder](https://github.com/ccmanuelf/sequence-builder) writes a product's steps and
+  minutes and saves the released sequence file ALB-SAM loads.
+- ALB-SAM balances it and saves the balance file.
+- After ALB-SAM, planned and not released yet: the VSM builder reads the balance file, or the sequence file when there
+  is no balance; the Layout builder and the Line simulator each read a sequence file, a balance file or a VSM map.
+- Optional add-ons: the [cutting-room calculator](https://github.com/ccmanuelf/cutting-room-calculator) and the
+  [panel harness calculator](https://github.com/ccmanuelf/panel-harness-calculator) give a hand-off file to compare
+  capacity with (calculator capacity, above). The embroidery and thread consumption calculators feed the Sequence
+  builder, not ALB-SAM.
+
+The app that reads a file works it out with its own math: ALB-SAM never edits a sequence, and once a file is loaded
+here, ALB-SAM's math governs; that does not make the other app wrong.
+
 ## The sequence file
 
 The [Sequence builder](https://github.com/ccmanuelf/sequence-builder) owns the sequence file format and the allowance
@@ -406,6 +427,26 @@ un visitante podría llegar a uno que no tiene su copia.
 cualquier nombre de servidor, y aun así rechaza un cambio enviado desde otro sitio u otro origen. Detrás del proxy https
 del servidor, lee `X-Forwarded-Proto` solo para marcar Secure la cookie del visitante. Las copias viven en una carpeta
 nueva dentro de la carpeta temporal del sistema, fuera de la página servida.
+
+**Funciona con las otras aplicaciones.** ALB-SAM funciona sola, con sus dos camisetas de muestra, y es una de una
+familia de aplicaciones base. En pantalla, "Funciona con las otras aplicaciones" (al pie de la pantalla de inicio, junto
+a la carga de una secuencia, al archivo de balanceo y a la capacidad de las calculadoras) nombra cada una, lo que aporta
+y el archivo que se trae o se lleva. ALB-SAM lee la secuencia del Sequence builder; el VSM builder lee el balanceo (o una
+secuencia si no hay balanceo); el Layout builder y el Line simulator toman una secuencia, un balanceo o un mapa VSM:
+
+- Antes de ALB-SAM: el [Sequence builder](https://github.com/ccmanuelf/sequence-builder) escribe los pasos y minutos de
+  un producto y guarda el archivo de secuencia liberado que ALB-SAM carga.
+- ALB-SAM lo balancea y guarda el archivo de balanceo.
+- Después de ALB-SAM, planeadas y aún sin publicar: el VSM builder lee el archivo de balanceo, o el archivo de secuencia
+  si no hay balanceo; el Layout builder y el Line simulator leen cada uno un archivo de secuencia, un archivo de
+  balanceo o un mapa VSM.
+- Complementos opcionales: la [calculadora de sala de corte](https://github.com/ccmanuelf/cutting-room-calculator) y la
+  [calculadora de arnés de tablero](https://github.com/ccmanuelf/panel-harness-calculator) dan un archivo de traspaso
+  para comparar la capacidad (la capacidad de las calculadoras, arriba). Las calculadoras de bordado y de consumo de
+  hilo alimentan al Sequence builder, no a ALB-SAM.
+
+La aplicación que lee un archivo lo calcula con sus propias cuentas: ALB-SAM nunca edita una secuencia, y una vez
+cargado aquí un archivo, rigen las cuentas de ALB-SAM; eso no quiere decir que la otra aplicación esté mal.
 
 El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
 inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
