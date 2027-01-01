@@ -5,6 +5,7 @@ import { IconFileUpload, IconFolderOpen, IconStack2, IconX } from '@tabler/icons
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
+import WorksWith from '@/components/shared/WorksWith.vue'
 import { api, ApiError } from '@/lib/api'
 import { modelSummary } from '@/lib/balance'
 import { gradesOf } from '@/lib/cost'
@@ -17,7 +18,8 @@ import TeamPanel from '@/screens/TeamPanel.vue'
 
 // The engineer screens, one tap from the front door: load a sequence file saved by the Sequence builder, see every
 // loaded one, open one, read only, set takt and the target line for it, and balance it into stations. ALB-SAM never edits a sequence. A file that fails the format v1
-// reader is refused, with one line for each problem, each naming the step at fault (SPEC S9, AC1).
+// reader is refused, with one line for each problem, each naming the step at fault (SPEC S9, AC1). Beside the load
+// button, where to get the Sequence builder (WorksWith).
 // Each model (SPEC S4, AC5): another loaded sequence can be planned on the open sequence's scenario, and each one is
 // balanced on its own, one after another, with its own stations, chart, people and capacity. The list above them
 // names, model by model, the stations past the target line in that model's own balance; nothing is averaged across
@@ -141,6 +143,7 @@ onMounted(list)
     <section v-if="mayLoad" aria-labelledby="load-heading" class="max-w-2xl">
       <h2 id="load-heading" class="mb-1 text-heading-3">{{ t('sequences.loadHeading') }}</h2>
       <p class="mb-3 text-subtle-foreground">{{ t('sequences.loadHelp') }}</p>
+      <WorksWith :groups="['before']" class="mb-3" />
       <input ref="picker" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="file-input" @change="picked">
       <button type="button" class="obtn" @click="picker?.click()">
         <IconFileUpload class="ic" aria-hidden="true" />{{ t('sequences.pick') }}

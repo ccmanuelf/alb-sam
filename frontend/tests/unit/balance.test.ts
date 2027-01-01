@@ -316,3 +316,26 @@ describe('the stations screen', () => {
     expect(moves(sent)).toHaveLength(0)
   })
 })
+
+// "Works with" on the stations screen (components/shared/WorksWith.vue): two partial placements, the calculators under
+// calculator capacity and the planned apps under the balance file, each a plain block, so the screen holds no two
+// landmarks with the same name.
+describe('the other apps on the stations screen', () => {
+  it('shows the calculators and the planned apps as plain blocks, not landmarks', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(balance), { status: 200 })))
+    i18n.global.locale.value = 'en'
+    const host = document.createElement('div')
+    document.body.append(host)
+    mounted = createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs })
+    mounted.use(i18n).mount(host)
+    host.querySelector<HTMLButtonElement>('[data-testid="propose"]')!.click()
+    await settle()
+    const placements = [...host.querySelectorAll('[data-testid="works-with"]')]
+    expect(placements.map(block => [block.tagName, [...block.querySelectorAll('[data-app]')].map(item => item.getAttribute('data-app'))])).toEqual([
+      ['DIV', ['cuttingRoom', 'panelHarness']],
+      ['DIV', ['vsmBuilder', 'layoutBuilder', 'lineSimulator']],
+    ])
+    expect(placements.every(block => !block.hasAttribute('aria-labelledby'))).toBe(true)
+    expect(host.querySelectorAll('aside')).toHaveLength(0)
+  })
+})

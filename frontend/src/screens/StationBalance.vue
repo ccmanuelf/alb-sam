@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 import Field from '@/components/shared/Field.vue'
+import WorksWith from '@/components/shared/WorksWith.vue'
 import { api, ApiError } from '@/lib/api'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
@@ -516,6 +517,8 @@ watch(shown, (now) => {
         <button type="button" class="obtn" :disabled="pending" data-testid="balance-file-download" @click="download">
           <IconDownload class="ic" aria-hidden="true" />{{ t('balanceFile.download') }}
         </button>
+        <!-- The apps that take this balance file next (WorksWith), all planned for now. -->
+        <WorksWith :groups="['after']" class="mt-3" />
       </section>
     </div>
   </section>

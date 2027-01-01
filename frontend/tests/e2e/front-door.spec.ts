@@ -146,4 +146,29 @@ test.describe('at phone width', () => {
     await expect(page.getByRole('heading', { name: 'Secuencias cargadas', exact: true })).toBeVisible()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
   })
+
+  // The other core apps and the calculators (the owner's rule of 2027-01-01): on a fresh page, at the front door's
+  // foot, each released app links to its repository, each planned one shows "Planeada" with no link, and the list
+  // keeps the page from scrolling sideways. A hint only: the front door above it still answers.
+  test('the front door names the other apps, links the released ones and marks the planned ones, in Spanish', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('language', 'es'))
+    await page.goto('/')
+    const works = page.getByRole('complementary', { name: 'Funciona con las otras aplicaciones', exact: true })
+    await expect(works).toBeVisible()
+    await expect(works.locator('[data-group]')).toHaveCount(3)
+    await expect(works.getByRole('link', { name: 'Obtener Sequence builder (se abre en una pestaña nueva)', exact: true }))
+      .toHaveAttribute('href', 'https://github.com/ccmanuelf/sequence-builder')
+    await expect(works.getByRole('link', { name: 'Obtener Calculadora de sala de corte (se abre en una pestaña nueva)', exact: true }))
+      .toHaveAttribute('href', 'https://github.com/ccmanuelf/cutting-room-calculator')
+    await expect(works.getByRole('link', { name: 'Obtener Calculadora de arnés de tablero (se abre en una pestaña nueva)', exact: true }))
+      .toHaveAttribute('href', 'https://github.com/ccmanuelf/panel-harness-calculator')
+    await expect(works.getByRole('link')).toHaveCount(3)
+    for (const planned of ['vsmBuilder', 'layoutBuilder', 'lineSimulator']) {
+      const item = works.locator(`[data-app="${planned}"]`)
+      await expect(item.getByRole('link')).toHaveCount(0)
+      await expect(item.getByTestId('works-planned')).toHaveText('Planeada: aún no se publica')
+    }
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await expect(page.getByTestId('front-pick').or(page.getByTestId('none-released'))).toBeVisible()
+  })
 })

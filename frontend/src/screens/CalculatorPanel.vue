@@ -6,6 +6,7 @@ import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
+import WorksWith from '@/components/shared/WorksWith.vue'
 import { api, ApiError } from '@/lib/api'
 import { calculatorName, capacityText, compareRequest, flagText, handoffProblemText, planMath, planText, settingsText } from '@/lib/handoff'
 
@@ -14,8 +15,9 @@ import { calculatorName, capacityText, compareRequest, flagText, handoffProblemT
 // hand-off file's text stays on the page while it is open and goes with each comparison, worked again by the backend
 // whenever the balance changes; the backend checks the file, and shows its capacity answer, when it has one, beside
 // ALB-SAM's own plan, its forecast put in the calculator's week, with a plain flag when the plan is above it. Nothing
-// is kept.
-const props = defineProps<{ balance: Balance }>()
+// is kept. Under the help, where to get the two calculators (WorksWith), unless the page shows the whole list itself
+// (the front door).
+const props = withDefaults(defineProps<{ balance: Balance, worksWith?: boolean }>(), { worksWith: true })
 const { t, locale } = useI18n()
 const uid = useId()
 
@@ -90,6 +92,7 @@ const math = computed(() => (comparison.value ? planMath(comparison.value, t, wo
       <p class="text-subtle-foreground">{{ t('calculators.help') }}</p>
       <p class="mt-1 text-subtle-foreground" data-testid="calculators-precedence">{{ t('calculators.precedence') }}</p>
     </div>
+    <WorksWith v-if="worksWith" :groups="['optional']" />
 
     <div class="flex flex-wrap gap-2">
       <input ref="picker" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="calculator-file-input" @change="picked">

@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import AnswerCard from '@/components/calc/AnswerCard.vue'
 import ChartCanvas from '@/components/shared/ChartCanvas.vue'
 import Field from '@/components/shared/Field.vue'
+import WorksWith from '@/components/shared/WorksWith.vue'
 import { Input } from '@/components/ui/input'
 import { api, ApiError, EXPORT_KINDS, SAMPLE_KEYS } from '@/lib/api'
 import { stackedChart } from '@/lib/balance'
@@ -21,7 +22,8 @@ import CalculatorPanel from '@/screens/CalculatorPanel.vue'
 // and short, the pieces short, the line target of the people present and the balance's stacked chart. With
 // no released sequence it says so and offers the two sample t-shirts in one tap (POST /api/samples). The engineer
 // screens are one tap away. Under the chart, a calculator's capacity answer can be loaded beside the answer's balance
-// (CalculatorPanel, SPEC S8), an optional add-on. Nothing is kept.
+// (CalculatorPanel, SPEC S8), an optional add-on. Nothing is kept. At the foot, the other core apps and the calculators,
+// with the file each takes or brings (WorksWith, the owner's rule of 2027-01-01); the calculator panel leaves its part to it.
 const emit = defineEmits<{ engineer: [] }>()
 
 const { t, locale } = useI18n()
@@ -235,7 +237,7 @@ onMounted(list)
         <figcaption class="mt-2 text-label font-normal text-muted-foreground">{{ t('frontDoor.chartKey') }}</figcaption>
       </figure>
 
-      <CalculatorPanel :balance="answer.balance" />
+      <CalculatorPanel :balance="answer.balance" :works-with="false" />
 
       <section aria-labelledby="front-export-heading" class="max-w-3xl">
         <h3 id="front-export-heading" class="mb-2 text-heading-compact">{{ t('frontDoor.exportHeading') }}</h3>
@@ -258,6 +260,8 @@ onMounted(list)
         <p v-if="fileNote" role="status" class="mt-2" data-testid="front-file-note">{{ fileNote }}</p>
       </section>
     </template>
+
+    <WorksWith />
   </div>
 </template>
 
