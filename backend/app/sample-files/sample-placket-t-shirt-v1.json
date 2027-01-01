@@ -4,14 +4,14 @@
   "conventions_version": "1.3",
   "app": "sequence-builder",
   "app_version": "0.0.0",
-  "created_at": "2026-12-27T21:37:59Z",
+  "created_at": "2027-01-01T00:55:48Z",
   "sequence": {
     "key": "sample-placket-t-shirt",
     "product_name": "Placket t-shirt (sample)",
     "category": "Sample",
     "language": "en",
     "status": "released",
-    "note": "Sample sequence from Aziz and Parvin (2019), Journal of Engineering Science 10(2), pp. 13-18, https://www2.kuet.ac.bd/JES/images/files/v102/02_JES_225_21-10-2019.pdf (retrieved 2026-12-27): its 31 operations in the app's own words, each with the study's SMV as its allowed minutes, marked estimates.",
+    "note": "Sample sequence from Aziz and Parvin (2019), Journal of Engineering Science 10(2), pp. 13-18, https://www2.kuet.ac.bd/JES/images/files/v102/02_JES_225_21-10-2019.pdf (retrieved 2026-12-27): its 31 operations in the app's own words, each with the study's SMV as its allowed minutes, marked estimates. Step links are an estimate of standard build order; the study gives the operation order and SMV only.",
     "version": 1,
     "based_on_version": null
   },
@@ -84,7 +84,9 @@
       "operation": "Mark button places",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S10"
+      ],
       "method": "estimate",
       "basic_time_min": 0.22609,
       "time_basis": "per_piece",
@@ -98,7 +100,9 @@
       "operation": "Cut the placket",
       "kind": "manual",
       "machine_tool": "Cutting",
-      "predecessors": [],
+      "predecessors": [
+        "S20"
+      ],
       "method": "estimate",
       "basic_time_min": 0.30435,
       "time_basis": "per_piece",
@@ -112,7 +116,9 @@
       "operation": "Pipe the placket",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S30"
+      ],
       "method": "estimate",
       "basic_time_min": 0.45833,
       "time_basis": "per_piece",
@@ -154,7 +160,10 @@
       "operation": "Match front and back panels",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S50",
+        "S60"
+      ],
       "method": "estimate",
       "basic_time_min": 0.23478,
       "time_basis": "per_piece",
@@ -168,7 +177,9 @@
       "operation": "Serge the shoulders",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S70"
+      ],
       "method": "estimate",
       "basic_time_min": 0.46667,
       "time_basis": "per_piece",
@@ -182,7 +193,9 @@
       "operation": "Pipe the neck",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S80"
+      ],
       "method": "estimate",
       "basic_time_min": 0.60833,
       "time_basis": "per_piece",
@@ -196,7 +209,9 @@
       "operation": "Close the neck tuck",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S90"
+      ],
       "method": "estimate",
       "basic_time_min": 0.29167,
       "time_basis": "per_piece",
@@ -210,7 +225,9 @@
       "operation": "Mark button places on the placket",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S40"
+      ],
       "method": "estimate",
       "basic_time_min": 0.24348,
       "time_basis": "per_piece",
@@ -238,7 +255,9 @@
       "operation": "Pipe the front neck facing",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S120"
+      ],
       "method": "estimate",
       "basic_time_min": 0.6,
       "time_basis": "per_piece",
@@ -252,7 +271,9 @@
       "operation": "Serge the neck",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S100"
+      ],
       "method": "estimate",
       "basic_time_min": 0.475,
       "time_basis": "per_piece",
@@ -266,7 +287,9 @@
       "operation": "Sew the neck tuck",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S140"
+      ],
       "method": "estimate",
       "basic_time_min": 0.33333,
       "time_basis": "per_piece",
@@ -280,7 +303,9 @@
       "operation": "Sew the V tuck",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S150"
+      ],
       "method": "estimate",
       "basic_time_min": 0.40833,
       "time_basis": "per_piece",
@@ -294,7 +319,9 @@
       "operation": "Attach the centre back label",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S160"
+      ],
       "method": "estimate",
       "basic_time_min": 0.38333,
       "time_basis": "per_piece",
@@ -308,7 +335,11 @@
       "operation": "Attach placket and facing",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S110",
+        "S130",
+        "S170"
+      ],
       "method": "estimate",
       "basic_time_min": 0.51667,
       "time_basis": "per_piece",
@@ -322,7 +353,9 @@
       "operation": "Attach neck and facing",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S180"
+      ],
       "method": "estimate",
       "basic_time_min": 0.74167,
       "time_basis": "per_piece",
@@ -336,7 +369,9 @@
       "operation": "Tack the back piping",
       "kind": "machine_held",
       "machine_tool": "Chainstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S190"
+      ],
       "method": "estimate",
       "basic_time_min": 0.5,
       "time_basis": "per_piece",
@@ -350,7 +385,9 @@
       "operation": "Sew the back tuck",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S200"
+      ],
       "method": "estimate",
       "basic_time_min": 0.40833,
       "time_basis": "per_piece",
@@ -378,7 +415,10 @@
       "operation": "Match sleeves to the body",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S210",
+        "S220"
+      ],
       "method": "estimate",
       "basic_time_min": 0.26957,
       "time_basis": "per_piece",
@@ -392,7 +432,9 @@
       "operation": "Join sleeves to the body",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S230"
+      ],
       "method": "estimate",
       "basic_time_min": 0.75,
       "time_basis": "per_piece",
@@ -406,7 +448,9 @@
       "operation": "Sew the side seams",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S240"
+      ],
       "method": "estimate",
       "basic_time_min": 0.91667,
       "time_basis": "per_piece",
@@ -420,7 +464,9 @@
       "operation": "Close the side seam tuck",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S250"
+      ],
       "method": "estimate",
       "basic_time_min": 0.325,
       "time_basis": "per_piece",
@@ -434,7 +480,9 @@
       "operation": "Attach the care label",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S250"
+      ],
       "method": "estimate",
       "basic_time_min": 0.25833,
       "time_basis": "per_piece",
@@ -448,7 +496,10 @@
       "operation": "Hem the body",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S260",
+        "S270"
+      ],
       "method": "estimate",
       "basic_time_min": 0.74167,
       "time_basis": "per_piece",
@@ -462,7 +513,9 @@
       "operation": "Make the buttonholes",
       "kind": "machine_held",
       "machine_tool": "Buttonhole",
-      "predecessors": [],
+      "predecessors": [
+        "S280"
+      ],
       "method": "estimate",
       "basic_time_min": 0.31667,
       "time_basis": "per_piece",
@@ -476,7 +529,9 @@
       "operation": "Sew the buttons",
       "kind": "machine_held",
       "machine_tool": "Button sew",
-      "predecessors": [],
+      "predecessors": [
+        "S290"
+      ],
       "method": "estimate",
       "basic_time_min": 0.375,
       "time_basis": "per_piece",
@@ -490,7 +545,9 @@
       "operation": "Button up",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S300"
+      ],
       "method": "estimate",
       "basic_time_min": 0.22609,
       "time_basis": "per_piece",

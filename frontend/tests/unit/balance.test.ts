@@ -240,6 +240,33 @@ describe('the stations screen', () => {
     expect(host.querySelector('[data-testid="move-refusal"] li')!.textContent).toBe('S10 cannot go to station 2: S25, which must follow it, is in station 1.')
   })
 
+  it('shows the no-step-links warning with the stations, in each language, and the stations still come', async () => {
+    // The backend's flag for a sequence of more than one step where none has a predecessor (backend/app/balance.py).
+    const loose: Balance = { ...balance, flags: [{ reason: 'no_step_links' }] }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(loose), { status: 200 })))
+    const shown: Record<string, string[]> = {}
+    for (const locale of ['en', 'es'] as const) {
+      i18n.global.locale.value = locale
+      const host = document.createElement('div')
+      document.body.append(host)
+      mounted = createApp(StationBalance, { sequence: { key: 'product-2', version: 1 }, scenario: balance.takt.inputs })
+      mounted.use(i18n).mount(host)
+      host.querySelector<HTMLButtonElement>('[data-testid="propose"]')!.click()
+      await settle()
+      expect(host.querySelectorAll('[data-testid="station-total"]')).toHaveLength(2)
+      shown[locale] = [...host.querySelectorAll('[data-testid="balance-flags"] li')].map(li => li.textContent ?? '')
+      mounted.unmount()
+      mounted = null
+      host.remove()
+    }
+    expect(shown).toEqual({
+      en: ['This sequence has no step links, so stations may break the build order. Add the links in the Sequence builder.'],
+      es: ['Esta secuencia no tiene enlaces entre pasos, así que las estaciones pueden romper el orden de armado. Agregue los enlaces (predecesores) en el Sequence builder.'],
+    })
+    // The line is flagText's, which takes nothing from the balance for this flag.
+    expect(flagText({ reason: 'no_step_links' }, balance, t('en'), 'en')).toBe(shown.en![0])
+  })
+
   it('moves a step by two clicks on the chart, through the same route, and Escape clears a selection', async () => {
     const sent: { path: string, body: unknown }[] = []
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {

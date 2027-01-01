@@ -41,7 +41,7 @@ def test_each_sample_reads_through_the_format_reader_released_with_its_studys_sm
 
 def test_the_sources_note_names_the_sequence_builder_commit_and_both_studies() -> None:
     text = (samples.FOLDER / "SOURCES.md").read_text(encoding="utf-8")
-    for words in ("4458ef7", "Rahman, Baten, Hoque and Mahmud (2023)", "Aziz and Parvin (2019)"):
+    for words in ("7825686", "build order", "Rahman, Baten, Hoque and Mahmud (2023)", "Aziz and Parvin (2019)"):
         assert words in text
 
 

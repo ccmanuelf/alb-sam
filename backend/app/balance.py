@@ -11,7 +11,9 @@ both retrieved 2026-12-10). Each goes to the first station that is not earlier t
 predecessors and whose allowed minutes, with the step added, stay within the target cycle; when none does, a new
 station opens at the end. A step longer than the target cycle can fit no station, so it gets one of its own, and is
 flagged. Equal weights keep the order of the predecessors (a step before the steps that follow it, then file order),
-so every step comes after all of its predecessors and the proposal can never break one.
+so every step comes after all of its predecessors and the proposal can never break one. A sequence of more than one
+step where no step has a predecessor is flagged (no_step_links): with no links the proposal has no build order to
+keep, so its stations may break the real one. It warns and never blocks.
 
 A step whose time basis is per bundle (bundle handling, timed once per bundle) joins the balance with its share per
 piece, spread over the pieces in a bundle by the scenario's bundle size (SPEC S5, D4; app/takt.py, 12 by default):
@@ -203,6 +205,10 @@ def _answer(data: dict[str, Any], line: _Line, scenario: dict[str, Any], station
     staffed = staff(skill, stations, ops, line.allowed, line.run, target, scenario, line.steps)
     labour = _labour(line)
     shown, flags, timed = [], [], []
+    # A sequence of more than one step with no step links at all: the proposal then has no build order to keep, so
+    # its stations may break one. A warning only; the balance is made as for any sequence.
+    if len(line.steps) > 1 and not any(line.follows[i] for i in line.steps):
+        flags.append({"reason": "no_step_links"})
     for number, (members, crew) in enumerate(zip(stations, staffed["stations"], strict=True), start=1):
         timed.append({"number": number, "operators": [t["name"] for t in crew["operators"]], "people": crew["people"],
                       "times": crew.pop("_times"), "levels": crew.pop("_levels"), "crew": crew.pop("_crew")})

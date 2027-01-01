@@ -174,6 +174,7 @@
     "weightCol": "Peso posicional, min",
     "flagged": "Señalado:",
     "flag": {
+      "no_step_links": "Esta secuencia no tiene enlaces entre pasos, así que las estaciones pueden romper el orden de armado. Agregue los enlaces (predecesores) en el Sequence builder.",
       "station_past_target": "La estación {n} está en {value} min, pasa la línea del ciclo objetivo de {target} min por {over} min.",
       "step_longer_than_target": "{step} toma por sí solo {value} min, más que el ciclo objetivo de {target} min, así que tiene la estación {n} para él solo.",
       "step_longer_than_target_shared": "{step} toma por sí solo {value} min, más que el ciclo objetivo de {target} min, en la estación {n}, que también tiene otros pasos."
@@ -513,7 +514,7 @@
         "examples": {
           "tshirt": {
             "given": "Basic t-shirt (sample), 6,840 SAM por pieza; personas presentes 12; turno 480 min, descansos 0 min, paro planeado 0 min, demanda 800 piezas, eficiencia planeada 85%",
-            "result": "meta de línea 715,79 piezas por turno (842,10 al 100%), 84,21 menos que la demanda (la brecha del titular: 12 presentes, menos que las necesarias); balanceo propuesto con 18 personas necesarias, pronóstico 801,57, faltan 0; respuesta no, faltan 6 personas",
+            "result": "meta de línea 715,79 piezas por turno (842,10 al 100%), 84,21 menos que la demanda (la brecha del titular: 12 presentes, menos que las necesarias); balanceo propuesto con 20 personas necesarias, pronóstico 801,58, faltan 0; respuesta no, faltan 8 personas",
             "source": "Respuesta conocida del SPEC: SAM de Rahman, Baten, Hoque y Mahmud (2023), International Journal of Industrial Management 17(3); meta = operarios × horas de trabajo × 60 × eficiencia ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), pp. 149-150"
           }
         }
@@ -575,7 +576,7 @@
         "title": "Estaciones y movimientos a mano",
         "body": {
           "allowed": "Los minutos permitidos salen de los minutos básicos y la configuración del archivo: un paso de máquina suma la tolerancia personal y por fatiga más la de demoras de máquina; los demás pasos, solo la personal y por fatiga. Se muestran exactos, también los minutos por bulto de un paso por bulto; su parte por pieza se redondea a 2 decimales, la mitad hacia arriba, desde el valor exacto.",
-          "method": "Las estaciones se proponen por peso posicional ordenado. Del más pesado al más ligero, cada paso va a la primera estación no anterior a la de sus predecesores que se mantenga dentro del ciclo objetivo; si ninguna lo hace, se abre una estación nueva. Un paso más largo que el ciclo objetivo recibe una estación propia, señalada.",
+          "method": "Las estaciones se proponen por peso posicional ordenado. Del más pesado al más ligero, cada paso va a la primera estación no anterior a la de sus predecesores que se mantenga dentro del ciclo objetivo; si ninguna lo hace, se abre una estación nueva. Un paso más largo que el ciclo objetivo recibe una estación propia, señalada. Una secuencia sin ningún enlace entre pasos se señala: las estaciones pueden romper el orden de armado.",
           "moves": "En la gráfica, haga clic en un paso y luego en la barra de otra estación o en Estación nueva; Escape u otro clic quita la selección. El formulario de abajo lo hace con el teclado. Un movimiento que pone un paso antes de uno que debe ir primero se rechaza, nombrando ambos; uno que lleva una estación más allá de la línea objetivo se hace y se señala. Un escenario cambiado conserva sus estaciones. Los balanceos no se guardan."
         },
         "formulas": {

@@ -83,68 +83,71 @@ def test_people_needed_and_the_gap_are_the_balance_routes_for_the_same_scenario(
 
 def test_each_station_past_the_exact_target_gets_ceil_cycle_over_target_parallel_operators(
         server: tuple[str, int], loaded: None) -> None:
-    # 800 a shift: target 0.51 (51/100). S120, 0.764004 min, gets ceil(1.498...) = 2; S70, 0.522996, gets
-    # ceil(1.025...) = 2; every other station is under the line and keeps its one operator at 100%.
+    # 800 a shift: target 0.51 (51/100). S70, 0.522996 min, alone in station 7 by the samples' step links, gets
+    # ceil(1.025...) = 2; S120, 0.764004, alone in station 12, gets ceil(1.498...) = 2; every other station is under
+    # the line and keeps its one operator at 100%.
     _, body = ask(server, BASIC, 800, 12)
     balance = body["balance"]
     assert balance["takt"]["exact"]["target_cycle_min"] == "51/100"
     assert [(op["name"], op["station"], op["rate_pct"]) for op in balance["operators"]] == [
-        ("1-1", 1, 100), ("1-2", 1, 100), ("2-1", 2, 100), ("2-2", 2, 100)]
-    assert [s["cycle_min"] for s in balance["stations"][:2]] == ["0.382002", "0.261498"]
+        ("7-1", 7, 100), ("7-2", 7, 100), ("12-1", 12, 100), ("12-2", 12, 100)]
+    assert [(s["op_ids"], s["cycle_min"]) for s in balance["stations"] if s["number"] in (7, 12)] == [
+        (["S70"], "0.261498"), (["S120"], "0.382002")]
     assert not any(s["over_target"] for s in balance["stations"])
 
 
 def test_no_with_too_few_people_once_parallel_operators_bring_every_station_under_the_line(
         server: tuple[str, int], loaded: None) -> None:
     # 800 a shift: two steps, 0.764004 and 0.522996 min, are longer than the 0.51 min target cycle; two operators at
-    # each make the forecast cover, with 18 people needed. 12 present: no, 6 short; the balance with its 18 people is
-    # 0 short, so the headline is the 12 present's line target (test_the_headline_is_for_the_people_present, below).
+    # each make the forecast cover, with 20 people needed (18 stations, the samples' step links keeping the build
+    # order). 12 present: no, 8 short; the balance with its 20 people is 0 short, so the headline is the 12 present's
+    # line target (test_the_headline_is_for_the_people_present, below).
     status, body = ask(server, BASIC, 800, 12)
     assert status == 200
-    assert (body["answer"], body["people_needed"], body["people_short"]) == ("no", 18, 6)
+    assert (body["answer"], body["people_needed"], body["people_short"]) == ("no", 20, 8)
     assert (body["forecast"]["forecast_per_shift"], body["forecast"]["short"], body["forecast"]["gap_per_shift"]) == (
-        "801.57", False, "0")
+        "801.58", False, "0")
     assert body["forecast"]["gap_per_shift"] == body["balance"]["capacity"]["line"]["gap_per_shift"]
-    _, body = ask(server, BASIC, 800, 18)
+    _, body = ask(server, BASIC, 800, 20)
     assert (body["answer"], body["people_short"]) == ("yes", 0)
     _, body = ask(server, BASIC, 800, 30)
-    assert (body["answer"], body["people_needed"], body["people_short"]) == ("yes", 18, 0)
+    assert (body["answer"], body["people_needed"], body["people_short"]) == ("yes", 20, 0)
 
 
-def test_600_a_shift_12_people_make_607_14(server: tuple[str, int], loaded: None) -> None:
-    # Target 0.68 (17/25): S120, 0.764004 min, gets two operators; 11 stations, 12 people; the slowest station is then
-    # 0.672 min, so 60 ÷ 0.672 × 0.85 × 8 = 607.14 pieces a shift.
-    status, body = ask(server, BASIC, 600, 12)
+def test_600_a_shift_14_people_make_620_06(server: tuple[str, int], loaded: None) -> None:
+    # Target 0.68 (17/25): S120, 0.764004 min, gets two operators; 13 stations, 14 people; the slowest station is then
+    # S80 + S90, 0.657996 min, so 60 ÷ 0.657996 × 0.85 × 8 = 620.06 pieces a shift.
+    status, body = ask(server, BASIC, 600, 14)
     assert status == 200
-    assert (body["answer"], body["people_needed"], body["people_short"]) == ("yes", 12, 0)
-    assert (body["forecast"]["bottleneck_cycle_min"], body["forecast"]["forecast_per_shift"]) == ("0.672", "607.14")
+    assert (body["answer"], body["people_needed"], body["people_short"]) == ("yes", 14, 0)
+    assert (body["forecast"]["bottleneck_cycle_min"], body["forecast"]["forecast_per_shift"]) == ("0.657996", "620.06")
     assert body["forecast"]["short"] is False
-    _, body = ask(server, BASIC, 600, 11)
+    _, body = ask(server, BASIC, 600, 13)
     assert (body["answer"], body["people_short"]) == ("no", 1)
 
 
 def test_the_headline_is_for_the_people_present(server: tuple[str, int], loaded: None) -> None:
-    # 800 a shift, 12 present, 18 needed: the balance's forecast, 801.57, counts 6 people who are not there, so the
+    # 800 a shift, 12 present, 20 needed: the balance's forecast, 801.58, counts 8 people who are not there, so the
     # headline is what the 12 make by the line target, 12 × 480 × 0.85 ÷ 6.840 = 715.79, 84.21 short of 800.
     status, body = ask(server, BASIC, 800, 12)
     assert status == 200
-    assert (body["answer"], body["people_short"]) == ("no", 6)
+    assert (body["answer"], body["people_short"]) == ("no", 8)
     assert body["headline"] == {"basis": "present", "pieces_per_shift": "715.79", "short": True, "gap_per_shift": "84.21"}
     assert (body["headline"]["pieces_per_shift"], body["headline"]["gap_per_shift"]) == (
         body["target"]["per_shift"], body["target"]["gap_per_shift"])
     assert Fraction(body["headline"]["gap_per_shift"]) == 800 - Fraction(body["target"]["per_shift"])
-    # 600 a shift, 12 present, 12 needed: enough people, so the headline is the proposed balance's forecast.
-    _, body = ask(server, BASIC, 600, 12)
+    # 600 a shift, 14 present, 14 needed: enough people, so the headline is the proposed balance's forecast.
+    _, body = ask(server, BASIC, 600, 14)
     assert body["answer"] == "yes"
-    assert body["headline"] == {"basis": "balance", "pieces_per_shift": "607.14", "short": False, "gap_per_shift": "0"}
-    # 600 a shift, 11 present: one short, and the line target of the 11, 656.14, covers 600: no, 0 pieces short.
-    _, body = ask(server, BASIC, 600, 11)
+    assert body["headline"] == {"basis": "balance", "pieces_per_shift": "620.06", "short": False, "gap_per_shift": "0"}
+    # 600 a shift, 13 present: one short, and the line target of the 13, 775.44, covers 600: no, 0 pieces short.
+    _, body = ask(server, BASIC, 600, 13)
     assert (body["answer"], body["people_short"]) == ("no", 1)
-    assert body["headline"] == {"basis": "present", "pieces_per_shift": "656.14", "short": False, "gap_per_shift": "0"}
+    assert body["headline"] == {"basis": "present", "pieces_per_shift": "775.44", "short": False, "gap_per_shift": "0"}
 
 
 @pytest.mark.parametrize(("demand", "shown", "exact", "people", "forecast"), [
-    (500, 0.82, "102/125", 9, "506.20"), (534, 0.76, "68/89", 10, "534.03")])
+    (500, 0.82, "102/125", 11, "534.03"), (534, 0.76, "68/89", 11, "534.03")])
 def test_stations_are_sized_against_the_exact_target_not_the_shown_one(
         server: tuple[str, int], loaded: None, demand: int, shown: float, exact: str, people: int, forecast: str) -> None:
     # 480 min at 85%: 500 a shift gives a target of 0.816 min, shown 0.82; 534 gives 0.76404..., shown 0.76 (from the
@@ -162,16 +165,33 @@ def test_stations_are_sized_against_the_exact_target_not_the_shown_one(
 
 def test_a_station_between_the_exact_and_the_shown_target_is_flagged_past_the_line(
         server: tuple[str, int], loaded: None) -> None:
-    # 500 a shift: target 0.816 min, shown 0.82. Station 4, S140 + S170 = 0.818 min, is under the shown figure but past
-    # the line, by 0.002 min.
-    stations = [["S120"], ["S70", "S60"], ["S110", "S20"], ["S140", "S170"], ["S190", "S80"], ["S50", "S150"],
-                ["S90", "S30"], ["S10", "S180", "S100"], ["S40", "S160", "S130"]]
+    # 500 a shift: target 0.816 min, shown 0.82. Station 9, S140 + S170 = 0.818 min, is under the shown figure but past
+    # the line, by 0.002 min. The stations keep the samples' step links (S170 follows S140).
+    stations = [["S10", "S20"], ["S50", "S30"], ["S60", "S40"], ["S70"], ["S80", "S90"], ["S100", "S110"], ["S120"],
+                ["S130"], ["S140", "S170"], ["S150"], ["S180", "S160"], ["S190"]]
     status, body = post(server, "/api/balance/stations", {"sequence": BASIC, "scenario": {**SHIFT, "demand_pieces": 500},
                                                           "stations": stations})
     assert status == 200
-    assert (body["stations"][3]["cycle_min"], body["stations"][3]["over_target"]) == ("0.818", True)
+    assert (body["stations"][8]["cycle_min"], body["stations"][8]["over_target"]) == ("0.818", True)
     assert [f for f in body["flags"] if f["reason"] == "station_past_target"] == [
-        {"reason": "station_past_target", "station": 4, "cycle_min": "0.818", "over_by_min": "0.002"}]
+        {"reason": "station_past_target", "station": 9, "cycle_min": "0.818", "over_by_min": "0.002"}]
+
+
+@pytest.mark.parametrize(("sequence", "first", "seams", "station"), [
+    (BASIC, ["S10", "S20"], "S120", 7), (PLACKET, ["S60"], "S250", 19)])
+def test_with_the_samples_step_links_the_side_seams_are_not_in_station_1(
+        server: tuple[str, int], loaded: None, sequence: dict[str, Any], first: list[str], seams: str,
+        station: int) -> None:
+    # Known answer: the samples' step links are the Sequence builder's estimate of standard build order (its main
+    # 7825686, backend/app/sample-files/SOURCES.md). With them, at the front door's shift and 500 a shift, the side
+    # seams (the basic t-shirt's S120, the placket t-shirt's S250) come after the steps they follow, not alone in
+    # station 1 as they were when the files had no links. Exact station numbers and step ids.
+    status, body = ask(server, sequence, 500, 30)
+    assert status == 200
+    stations = body["balance"]["stations"]
+    assert stations[0]["op_ids"] == first
+    assert [s["number"] for s in stations if seams in s["op_ids"]] == [station]
+    assert "no_step_links" not in [f["reason"] for f in body["balance"]["flags"]]
 
 
 def test_the_line_target_at_100_per_hour_is_the_theoretical_output_the_balance_measures_show(
@@ -187,10 +207,10 @@ def test_yes_when_the_people_present_reach_the_people_needed_and_the_forecast_co
         server: tuple[str, int], loaded: None) -> None:
     status, body = ask(server, BASIC, 400, 10)
     assert status == 200
-    assert (body["answer"], body["people_needed"], body["people_short"]) == ("yes", 8, 0)
+    assert (body["answer"], body["people_needed"], body["people_short"]) == ("yes", 9, 0)
     assert body["forecast"]["short"] is False
     # One person fewer than needed: no, one short, though the forecast still covers.
-    _, body = ask(server, BASIC, 400, 7)
+    _, body = ask(server, BASIC, 400, 8)
     assert (body["answer"], body["people_short"], body["forecast"]["short"]) == ("no", 1, False)
 
 

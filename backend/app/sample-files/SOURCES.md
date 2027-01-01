@@ -1,10 +1,12 @@
 # Sample sequences
 
 The two sequence files here are the Sequence builder's two t-shirt samples, each exported from that app at its
-`main` commit `4458ef7` (https://github.com/ccmanuelf/sequence-builder/commit/4458ef7): its samples route loaded them
+`main` commit `7825686` (https://github.com/ccmanuelf/sequence-builder/commit/7825686): its samples route loaded them
 into a temporary database of its own, and its JSON file route (`/api/products/<key>/versions/1/file`) gave each file,
-kept here byte for byte. Each is version 1, released. Their steps are the studies' operations in the Sequence
-builder's own words, each step's allowed minutes worked back from the study's printed SMV, marked estimates:
+kept here byte for byte (a new export differs only in `created_at`, the time of the export). Each is version 1, released. Their steps are the studies' operations in the Sequence
+builder's own words, each step's allowed minutes worked back from the study's printed SMV, marked estimates. Their
+step links (predecessors) are the Sequence builder's estimate of standard build order, said in each file's note; the
+studies give the operation order and SMV only:
 
 - `sample-basic-t-shirt-v1.json`: Rahman, Baten, Hoque and Mahmud (2023), International Journal of Industrial
   Management 17(3), https://journal.ump.edu.my/ijim/article/download/8955/2955 (retrieved 2026-12-27 by the Sequence

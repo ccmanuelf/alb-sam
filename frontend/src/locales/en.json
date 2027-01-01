@@ -174,6 +174,7 @@
     "weightCol": "Positional weight, min",
     "flagged": "Flagged:",
     "flag": {
+      "no_step_links": "This sequence has no step links, so stations may break the build order. Add the links in the Sequence builder.",
       "station_past_target": "Station {n} is at {value} min, past the target cycle line at {target} min by {over} min.",
       "step_longer_than_target": "{step} alone takes {value} min, longer than the target cycle of {target} min, so it has station {n} to itself.",
       "step_longer_than_target_shared": "{step} alone takes {value} min, longer than the target cycle of {target} min, in station {n}, which holds other steps too."
@@ -513,7 +514,7 @@
         "examples": {
           "tshirt": {
             "given": "Basic t-shirt (sample), 6.840 SAM per piece; people present 12; shift 480 min, breaks 0 min, planned downtime 0 min, demand 800 pieces, planned efficiency 85%",
-            "result": "line target 715.79 pieces per shift (842.10 at 100%), 84.21 short of the demand (the headline gap: 12 present, fewer than needed); proposed balance 18 people needed, forecast 801.57, 0 short; answer no, 6 people short",
+            "result": "line target 715.79 pieces per shift (842.10 at 100%), 84.21 short of the demand (the headline gap: 12 present, fewer than needed); proposed balance 20 people needed, forecast 801.58, 0 short; answer no, 8 people short",
             "source": "SPEC known answer: SAM from Rahman, Baten, Hoque and Mahmud (2023), International Journal of Industrial Management 17(3); target = operators × working hours × 60 × efficiency ÷ SMV, Islam et al. (2019), European Scientific Journal 15(33), pp. 149-150"
           }
         }
@@ -574,8 +575,8 @@
       "stations": {
         "title": "Stations and hand moves",
         "body": {
-          "allowed": "Allowed minutes come from the file's basic minutes and settings: a machine step adds personal and fatigue plus machine delay, other steps personal and fatigue only. Shown exactly, a bundle step's minutes per bundle too; its share per piece rounds half up to 2 places from the exact value.",
-          "method": "Stations are proposed by ranked positional weight. Heaviest first, each step goes to the first station not before its predecessors' that stays within the target cycle; if none does, a new station opens. A step longer than the target cycle gets a station of its own, flagged.",
+          "allowed": "Allowed minutes are the file's basic minutes plus personal and fatigue, and machine delay for machine steps. Shown exactly, a bundle step's minutes per bundle too; its share per piece rounds half up to 2 places from the exact value.",
+          "method": "Stations are proposed by ranked positional weight. Heaviest first, each step goes to the first station, not before its predecessors', within the target cycle, else to a new station. A step longer than the target cycle gets its own station, flagged. A sequence without any step links is flagged: stations may break the build order.",
           "moves": "On the chart, click a step, then another station's bar or New station; Escape or a second click clears it. The form below does it by keyboard. A move putting a step before one it must follow is refused, naming both; one past the target line is made and flagged. A changed scenario keeps your stations. Balances are not saved."
         },
         "formulas": {

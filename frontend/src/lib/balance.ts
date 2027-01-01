@@ -27,8 +27,13 @@ export function fractionValue(text: string): number {
   return Number(numerator) / Number(denominator)
 }
 
-/** One plain line for each flag: a station past the target line, or a step longer than the target cycle, alone or not. */
+/**
+ * One plain line for each flag: a sequence with no step links, a station past the target line, or a step longer than
+ * the target cycle, alone or not.
+ */
 export function flagText(flag: BalanceFlag, balance: Balance, t: Translate, locale: string): string {
+  if (flag.reason === 'no_step_links')
+    return t('balance.flag.no_step_links')
   const target = minutes(balance.takt.target_cycle_min, locale)
   if (flag.reason === 'step_longer_than_target') {
     // A proposal gives such a step a station of its own; a hand move or a kept balance may put others with it.

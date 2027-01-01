@@ -49,38 +49,38 @@ afterEach(() => {
 describe('the front door wording', () => {
   it('says no with the people short, the forecast that parallel operators bring to the demand, and the line target, in English', () => {
     expect(verdict(noAnswer, t('en'))).toBe('No')
-    // 12 present, 18 needed: the headline is what the 12 make by the line target, not the 18-person balance's forecast.
-    expect(gapText(noAnswer, t('en'), 'en')).toBe('The 12 people present can make 715.79 pieces a shift by the line target, 84.21 short of 800. People short: 6.')
-    expect(gapText(noAnswer, t('es'), 'es')).toBe('Las 12 personas presentes pueden hacer 715,79 piezas por turno según la meta de línea, 84,21 menos que 800. Personas que faltan: 6.')
+    // 12 present, 20 needed: the headline is what the 12 make by the line target, not the 20-person balance's forecast.
+    expect(gapText(noAnswer, t('en'), 'en')).toBe('The 12 people present can make 715.79 pieces a shift by the line target, 84.21 short of 800. People short: 8.')
+    expect(gapText(noAnswer, t('es'), 'es')).toBe('Las 12 personas presentes pueden hacer 715,79 piezas por turno según la meta de línea, 84,21 menos que 800. Personas que faltan: 8.')
     expect(answerLines(noAnswer, t('en'), 'en').map(line => [line.key, line.text, line.short])).toEqual([
-      ['people', 'People: the proposed balance needs 18; 12 are present, 6 short.', true],
-      ['forecast', 'Pieces: the proposed balance\'s forecast is 801.57 a shift, enough for 800; its slowest station, station 14, takes 0.5090015 min a piece.', false],
+      ['people', 'People: the proposed balance needs 20; 12 are present, 8 short.', true],
+      ['forecast', 'Pieces: the proposed balance\'s forecast is 801.58 a shift, enough for 800; its slowest station, station 17, takes 0.508992 min a piece.', false],
       ['target', 'Line target of the 12 people present: 715.79 a shift (842.10 at 100%), 84.21 short of 800.', true],
     ])
   })
 
   it('says the pieces short when the forecast falls short, as it would with the parallel-operator rule reversed', () => {
-    // The route's answer for 800 with 16 people from the proposal alone (backend/tests/test_exports.py): enough
+    // The route's answer for 800 with 18 people from the proposal alone (backend/tests/test_exports.py): enough
     // people, so the headline is the proposed balance's forecast.
-    const forecast = { bottleneck: 1, bottleneck_cycle_min: '0.764004', per_shift: '628.27', forecast_per_shift: '534.03', short: true, gap_per_shift: '265.97' }
-    const short = { ...noAnswer, people_present: 16, people_needed: 16, people_short: 0, forecast, headline: { basis: 'balance' as const, pieces_per_shift: '534.03', short: true, gap_per_shift: '265.97' } }
-    expect(gapText(short, t('en'), 'en')).toBe('The proposed balance\'s 16 people make 534.03 pieces a shift by its forecast, 265.97 short of 800. People short: 0.')
-    expect(answerLines(short, t('es'), 'es')[1]!.text).toBe('Piezas: el pronóstico del balanceo propuesto es 534,03 por turno, 265,97 menos que 800; su estación más lenta, la estación 1, toma 0,764004 min por pieza.')
+    const forecast = { bottleneck: 12, bottleneck_cycle_min: '0.764004', per_shift: '628.27', forecast_per_shift: '534.03', short: true, gap_per_shift: '265.97' }
+    const short = { ...noAnswer, people_present: 18, people_needed: 18, people_short: 0, forecast, headline: { basis: 'balance' as const, pieces_per_shift: '534.03', short: true, gap_per_shift: '265.97' } }
+    expect(gapText(short, t('en'), 'en')).toBe('The proposed balance\'s 18 people make 534.03 pieces a shift by its forecast, 265.97 short of 800. People short: 0.')
+    expect(answerLines(short, t('es'), 'es')[1]!.text).toBe('Piezas: el pronóstico del balanceo propuesto es 534,03 por turno, 265,97 menos que 800; su estación más lenta, la estación 12, toma 0,764004 min por pieza.')
   })
 
   it('says no with no pieces short when the people present are short but their line target covers the demand', () => {
-    // The route's headline for 600 with 11 people, 12 needed (backend/tests/test_front_door.py); the wording only.
-    const fewer = { ...noAnswer, people_present: 11, people_needed: 12, people_short: 1, target: { ...noAnswer.target!, demand_per_shift: '600' }, headline: { basis: 'present' as const, pieces_per_shift: '656.14', short: false, gap_per_shift: '0' } }
-    expect(gapText(fewer, t('en'), 'en')).toBe('The 11 people present can make 656.14 pieces a shift by the line target, enough for 600. People short: 1.')
-    expect(gapText(fewer, t('es'), 'es')).toBe('Las 11 personas presentes pueden hacer 656,14 piezas por turno según la meta de línea, suficiente para 600. Personas que faltan: 1.')
+    // The route's headline for 600 with 13 people, 14 needed (backend/tests/test_front_door.py); the wording only.
+    const fewer = { ...noAnswer, people_present: 13, people_needed: 14, people_short: 1, target: { ...noAnswer.target!, demand_per_shift: '600' }, headline: { basis: 'present' as const, pieces_per_shift: '775.44', short: false, gap_per_shift: '0' } }
+    expect(gapText(fewer, t('en'), 'en')).toBe('The 13 people present can make 775.44 pieces a shift by the line target, enough for 600. People short: 1.')
+    expect(gapText(fewer, t('es'), 'es')).toBe('Las 13 personas presentes pueden hacer 775,44 piezas por turno según la meta de línea, suficiente para 600. Personas que faltan: 1.')
   })
 
   it('says yes in Spanish with the language\'s decimal mark', () => {
     expect(verdict(yesAnswer, t('es'))).toBe('Sí')
-    expect(gapText(yesAnswer, t('es'), 'es')).toBe('8 personas necesarias, y el balanceo propuesto cubre la demanda.')
+    expect(gapText(yesAnswer, t('es'), 'es')).toBe('9 personas necesarias, y el balanceo propuesto cubre la demanda.')
     expect(answerLines(yesAnswer, t('es'), 'es').map(line => line.text)).toEqual([
-      'Personas: el balanceo propuesto necesita 8; hay 10 presentes, suficientes.',
-      'Piezas: el pronóstico del balanceo propuesto es 400 por turno, suficiente para 400; su estación más lenta, la estación 5, toma 1,02 min por pieza.',
+      'Personas: el balanceo propuesto necesita 9; hay 10 presentes, suficientes.',
+      'Piezas: el pronóstico del balanceo propuesto es 400 por turno, suficiente para 400; su estación más lenta, la estación 1, toma 1,02 min por pieza.',
       'Meta de línea de las 10 personas presentes: 596,49 por turno (701,75 al 100%), suficiente para 400.',
     ])
   })
