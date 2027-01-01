@@ -4,14 +4,14 @@
   "conventions_version": "1.3",
   "app": "sequence-builder",
   "app_version": "0.0.0",
-  "created_at": "2026-12-27T21:37:59Z",
+  "created_at": "2027-01-01T00:55:48Z",
   "sequence": {
     "key": "sample-basic-t-shirt",
     "product_name": "Basic t-shirt (sample)",
     "category": "Sample",
     "language": "en",
     "status": "released",
-    "note": "Sample sequence from Rahman, Baten, Hoque and Mahmud (2023), International Journal of Industrial Management 17(3), https://journal.ump.edu.my/ijim/article/download/8955/2955 (retrieved 2026-12-27): its 19 operations in the app's own words, each with the study's SMV as its allowed minutes, marked estimates.",
+    "note": "Sample sequence from Rahman, Baten, Hoque and Mahmud (2023), International Journal of Industrial Management 17(3), https://journal.ump.edu.my/ijim/article/download/8955/2955 (retrieved 2026-12-27): its 19 operations in the app's own words, each with the study's SMV as its allowed minutes, marked estimates. Step links are an estimate of standard build order; the study gives the operation order and SMV only.",
     "version": 1,
     "based_on_version": null
   },
@@ -76,7 +76,9 @@
       "operation": "Join the shoulders",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S10"
+      ],
       "method": "estimate",
       "basic_time_min": 0.28,
       "time_basis": "per_piece",
@@ -90,7 +92,9 @@
       "operation": "Topstitch the shoulders",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S20"
+      ],
       "method": "estimate",
       "basic_time_min": 0.25667,
       "time_basis": "per_piece",
@@ -104,7 +108,9 @@
       "operation": "Trim threads",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S30"
+      ],
       "method": "estimate",
       "basic_time_min": 0.20957,
       "time_basis": "per_piece",
@@ -132,7 +138,9 @@
       "operation": "Tack the neck rib",
       "kind": "machine_held",
       "machine_tool": "Single-needle lockstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S50"
+      ],
       "method": "estimate",
       "basic_time_min": 0.235,
       "time_basis": "per_piece",
@@ -146,7 +154,10 @@
       "operation": "Attach the neck rib",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S40",
+        "S60"
+      ],
       "method": "estimate",
       "basic_time_min": 0.43583,
       "time_basis": "per_piece",
@@ -160,7 +171,9 @@
       "operation": "Attach the neck tape",
       "kind": "machine_held",
       "machine_tool": "Single-needle lockstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S70"
+      ],
       "method": "estimate",
       "basic_time_min": 0.28,
       "time_basis": "per_piece",
@@ -174,7 +187,9 @@
       "operation": "Attach the main label",
       "kind": "machine_held",
       "machine_tool": "Single-needle lockstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S80"
+      ],
       "method": "estimate",
       "basic_time_min": 0.26833,
       "time_basis": "per_piece",
@@ -188,7 +203,9 @@
       "operation": "Match sleeves to the body",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S90"
+      ],
       "method": "estimate",
       "basic_time_min": 0.22174,
       "time_basis": "per_piece",
@@ -202,7 +219,9 @@
       "operation": "Join sleeves to the body",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S100"
+      ],
       "method": "estimate",
       "basic_time_min": 0.39167,
       "time_basis": "per_piece",
@@ -216,7 +235,9 @@
       "operation": "Sew the side seams",
       "kind": "machine_held",
       "machine_tool": "Overlock",
-      "predecessors": [],
+      "predecessors": [
+        "S110"
+      ],
       "method": "estimate",
       "basic_time_min": 0.63667,
       "time_basis": "per_piece",
@@ -230,7 +251,9 @@
       "operation": "Attach the care label",
       "kind": "machine_held",
       "machine_tool": "Single-needle lockstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S120"
+      ],
       "method": "estimate",
       "basic_time_min": 0.17917,
       "time_basis": "per_piece",
@@ -244,7 +267,9 @@
       "operation": "Turn the body right side out",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S130"
+      ],
       "method": "estimate",
       "basic_time_min": 0.37304,
       "time_basis": "per_piece",
@@ -258,7 +283,9 @@
       "operation": "Hem the sleeves",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S140"
+      ],
       "method": "estimate",
       "basic_time_min": 0.29,
       "time_basis": "per_piece",
@@ -272,7 +299,9 @@
       "operation": "Tack the sleeve hems",
       "kind": "machine_held",
       "machine_tool": "Single-needle lockstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S150"
+      ],
       "method": "estimate",
       "basic_time_min": 0.20083,
       "time_basis": "per_piece",
@@ -286,7 +315,9 @@
       "operation": "Hem the bottom",
       "kind": "machine_held",
       "machine_tool": "Flatlock",
-      "predecessors": [],
+      "predecessors": [
+        "S140"
+      ],
       "method": "estimate",
       "basic_time_min": 0.32417,
       "time_basis": "per_piece",
@@ -300,7 +331,9 @@
       "operation": "Tack the bottom hem",
       "kind": "machine_held",
       "machine_tool": "Single-needle lockstitch",
-      "predecessors": [],
+      "predecessors": [
+        "S170"
+      ],
       "method": "estimate",
       "basic_time_min": 0.22333,
       "time_basis": "per_piece",
@@ -314,7 +347,10 @@
       "operation": "Final thread trim",
       "kind": "manual",
       "machine_tool": "Manual table",
-      "predecessors": [],
+      "predecessors": [
+        "S160",
+        "S180"
+      ],
       "method": "estimate",
       "basic_time_min": 0.37304,
       "time_basis": "per_piece",

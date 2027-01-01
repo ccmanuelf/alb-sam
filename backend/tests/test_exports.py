@@ -260,8 +260,8 @@ def test_the_headline_rows_name_the_pages_gap_and_both_gap_rows_stay(monkeypatch
     ask = lambda people: front_door.answer({"sequence": {"key": "sample-basic-t-shirt", "version": 1},  # noqa: E731
                                            "people_present": people, "scenario": {**SHIFT, "demand_pieces": 800}},
                                            lambda key, version: files[(key, version)])
-    # 800 a shift, 12 people present, 18 needed: the headline is the line target of the 12, 84.21 short; the
-    # proposed balance's forecast, with its 18 people, 0 short, stays in its own row.
+    # 800 a shift, 12 people present, 20 needed: the headline is the line target of the 12, 84.21 short; the
+    # proposed balance's forecast, with its 20 people, 0 short, stays in its own row.
     body = ask(12)
     assert (body["forecast"]["gap_per_shift"], body["target"]["gap_per_shift"]) == ("0", "84.21")
     for lang in LANGS:
@@ -269,11 +269,11 @@ def test_the_headline_rows_name_the_pages_gap_and_both_gap_rows_stay(monkeypatch
         header = dict(exports.view(body, lang)["header"])
         assert (header[words["headline_gap"]], header[words["headline_basis"]]) == ("84.21", words["basis"]["present"])
         assert (header[words["forecast_gap"]], header[words["gap"]]) == ("0", "84.21")
-    # With the parallel-operator rule reversed (parallel_operators returning 1), the proposal alone needs 16, and with
-    # 16 present the headline is its forecast, 534.03, 265.97 short, though the line target of the 16 covers 800.
+    # With the parallel-operator rule reversed (parallel_operators returning 1), the proposal alone needs 18, and with
+    # 18 present the headline is its forecast, 534.03, 265.97 short, though the line target of the 18 covers 800.
     monkeypatch.setattr(front_door, "parallel_operators", lambda cycle, target: 1)
-    body = ask(16)
-    assert (body["people_needed"], body["people_short"]) == (16, 0)
+    body = ask(18)
+    assert (body["people_needed"], body["people_short"]) == (18, 0)
     assert (body["forecast"]["gap_per_shift"], body["target"]["gap_per_shift"]) == ("265.97", "0")
     for lang in LANGS:
         words = WORDS[lang]

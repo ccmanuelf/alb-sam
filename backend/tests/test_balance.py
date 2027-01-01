@@ -160,6 +160,26 @@ def test_the_hand_worked_example_gives_the_stations_derived_by_hand(server: tupl
     assert body["moved"] is None
 
 
+def test_a_sequence_with_steps_and_no_step_links_is_flagged_and_still_balanced(server: tuple[str, int]) -> None:
+    # Three steps and no predecessor anywhere: the proposal has no build order to keep, so it warns; the stations are
+    # still proposed (heaviest first, 0.345 + 0.23 + 0.115 = 0.69 min fits the 0.80 target) and a hand move still runs.
+    loose = load(server, sequence("no-links", [step("A", "manual", 0.2, []), step("B", "manual", 0.3, []),
+                                               step("C", "manual", 0.1, [])]))
+    body = propose(server, loose)
+    assert body["flags"] == [{"reason": "no_step_links"}]
+    assert [s["op_ids"] for s in body["stations"]] == [["B", "A", "C"]]
+    status, moved = move(server, loose, layout(body), "C", 2)
+    assert status == 200, moved
+    assert [s["op_ids"] for s in moved["stations"]] == [["B", "A"], ["C"]]
+    assert moved["flags"] == [{"reason": "no_step_links"}]
+    # One link is enough to keep a build order, and a single step has none to keep: no flag either way.
+    linked = load(server, sequence("one-link", [step("A", "manual", 0.2, []), step("B", "manual", 0.3, ["A"]),
+                                                step("C", "manual", 0.1, [])]))
+    assert propose(server, linked)["flags"] == []
+    single = load(server, sequence("one-step", [step("A", "manual", 0.2, [])]))
+    assert propose(server, single)["flags"] == []
+
+
 def test_a_move_that_puts_a_step_before_its_predecessor_is_refused_naming_both(
         server: tuple[str, int], hand: dict[str, Any]) -> None:
     stations = layout(propose(server, hand))

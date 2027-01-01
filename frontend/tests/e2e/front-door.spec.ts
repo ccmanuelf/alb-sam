@@ -60,12 +60,12 @@ test('the front door loads the samples in one tap and answers the floor question
   await ask(page, english, '800', '12')
   await expect(page.getByRole('heading', { level: 2, name: 'Can the line make 800 pieces today with 12 people?', exact: true })).toBeVisible()
   await expect(page.getByTestId('answer-value')).toHaveText('No')
-  // 12 present, 18 needed: the headline is what the 12 make by the line target.
-  await expect(page.getByTestId('answer-second')).toHaveText('The 12 people present can make 715.79 pieces a shift by the line target, 84.21 short of 800. People short: 6.')
+  // 12 present, 20 needed: the headline is what the 12 make by the line target.
+  await expect(page.getByTestId('answer-second')).toHaveText('The 12 people present can make 715.79 pieces a shift by the line target, 84.21 short of 800. People short: 8.')
   const lines = page.getByTestId('front-lines').locator('li')
   await expect(lines).toHaveText([
-    'People: the proposed balance needs 18; 12 are present, 6 short.',
-    'Pieces: the proposed balance\'s forecast is 801.57 a shift, enough for 800; its slowest station, station 14, takes 0.5090015 min a piece.',
+    'People: the proposed balance needs 20; 12 are present, 8 short.',
+    'Pieces: the proposed balance\'s forecast is 801.58 a shift, enough for 800; its slowest station, station 17, takes 0.508992 min a piece.',
     'Line target of the 12 people present: 715.79 a shift (842.10 at 100%), 84.21 short of 800.',
   ])
   await expect(page.getByTestId('front-chart').locator('canvas')).toBeVisible()
@@ -78,7 +78,7 @@ test('the front door loads the samples in one tap and answers the floor question
   const text = readFileSync((await csvFile.path())!, 'utf-8')
   expect(text).toContain('"Line target of the people present, pieces per shift",715.79')
   expect(text).toContain('"Line target at 100%, pieces per shift",842.10')
-  expect(text).toContain('People needed (proposed balance),18')
+  expect(text).toContain('People needed (proposed balance),20')
   expect(text).toContain('Pieces the line target falls short of the demand,84.21')
   expect(text).toContain('Pieces short of the demand (proposed balance),0')
   expect(text).toContain('Pieces short a shift (the page\'s headline),84.21')
@@ -88,13 +88,13 @@ test('the front door loads the samples in one tap and answers the floor question
   const jsonFile = await json
   expect(jsonFile.suggestedFilename()).toBe('balance-sample-basic-t-shirt-v1.json')
   const balance = JSON.parse(readFileSync((await jsonFile.path())!, 'utf-8'))
-  expect([balance.format, balance.figures.people_total, balance.figures.forecast_per_shift]).toEqual(['alb-sam-balance', 18, '801.57'])
+  expect([balance.format, balance.figures.people_total, balance.figures.forecast_per_shift]).toEqual(['alb-sam-balance', 20, '801.58'])
   await expect(page.getByTestId('front-file-note')).toHaveText('Saved as balance-sample-basic-t-shirt-v1.json.')
 
   // Fewer pieces with 10 people: yes.
   await ask(page, english, '400', '10')
   await expect(page.getByTestId('answer-value')).toHaveText('Yes')
-  await expect(page.getByTestId('answer-second')).toHaveText('8 people needed, and the proposed balance covers the demand.')
+  await expect(page.getByTestId('answer-second')).toHaveText('9 people needed, and the proposed balance covers the demand.')
 
   // The engineer screens are one tap away, and the way back.
   await page.getByRole('button', { name: 'Sequences and balance', exact: true }).click()
@@ -121,7 +121,7 @@ test.describe('at phone width', () => {
     await expect(page.getByTestId('answer-value')).toHaveText('No')
     await expect(page.getByTestId('front-lines').locator('li[data-line="target"]'))
       .toHaveText('Meta de línea de las 12 personas presentes: 715,79 por turno (842,10 al 100%), 84,21 menos que 800.')
-    await expect(page.getByTestId('answer-second')).toHaveText('Las 12 personas presentes pueden hacer 715,79 piezas por turno según la meta de línea, 84,21 menos que 800. Personas que faltan: 6.')
+    await expect(page.getByTestId('answer-second')).toHaveText('Las 12 personas presentes pueden hacer 715,79 piezas por turno según la meta de línea, 84,21 menos que 800. Personas que faltan: 8.')
     expect(await sideways(page)).toBeLessThanOrEqual(0)
 
     await page.getByRole('button', { name: 'Cambiar el turno', exact: true }).click()

@@ -199,6 +199,7 @@ export interface SkillProblem {
 }
 
 export type BalanceFlag =
+  | { reason: 'no_step_links' }
   | { reason: 'step_longer_than_target', op_id: string, station: number, allowed_min: string }
   | { reason: 'station_past_target', station: number, cycle_min: string, over_by_min: string }
 
