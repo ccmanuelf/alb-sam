@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { readPorts } from '../ports.js'
+import { exitLikeChild, stopChild, venvPython } from './platform.js'
 
 const backend = fileURLToPath(new URL('../../backend/', import.meta.url))
 const { backend: port } = readPorts()
@@ -23,7 +24,7 @@ else if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
 }
 
 const server = spawn(
-  `${backend}.venv/bin/python`,
+  venvPython(backend),
   ['-m', 'uvicorn', '--factory', 'app.main:create_app', '--host', host, '--port', String(port)],
   { cwd: backend, stdio: 'inherit' },
 )
@@ -33,22 +34,27 @@ server.on('error', (error) => {
   process.exit(1)
 })
 
+// Whether this script was asked to stop (SIGINT or SIGTERM) before the backend ended: on Windows the script then exits
+// 0, however the backend ended (scripts/platform.js, exitLikeChild).
+let stopping = false
+
 // Ctrl-C in a terminal reaches the backend too, and it stops by itself. A SIGINT sent to this process alone (kill -INT,
 // or a tool that stops only its own child) does not, so if the backend is still running a moment later, ask it to
-// stop. With SIGTERM, not SIGINT: a second SIGINT makes uvicorn skip its clean shutdown.
+// stop. With SIGTERM, not SIGINT: a second SIGINT makes uvicorn skip its clean shutdown. On Windows, where Node
+// reports Ctrl-C as SIGINT too, a backend still running then is stopped with taskkill (scripts/platform.js, stopChild).
 process.on('SIGINT', () => {
+  stopping = true
   setTimeout(() => {
     if (server.exitCode === null && server.signalCode === null)
-      server.kill('SIGTERM')
+      stopChild(server)
   }, 500)
 })
-// A plain kill reaches only this process, so pass it on.
-process.on('SIGTERM', () => server.kill('SIGTERM'))
-
-// Exit the way the backend did: with its code, or by the same signal, so a clean stop doesn't read as a failure.
-server.on('exit', (code, signal) => {
-  if (!signal)
-    process.exit(code)
-  process.removeAllListeners(signal)
-  process.kill(process.pid, signal)
+// A plain kill reaches only this process, so pass it on. Windows never sends SIGTERM; listening for it there is
+// allowed and does nothing.
+process.on('SIGTERM', () => {
+  stopping = true
+  stopChild(server)
 })
+
+// Exit the way the backend did (scripts/platform.js, exitLikeChild).
+server.on('exit', (code, signal) => exitLikeChild(code, signal, stopping))

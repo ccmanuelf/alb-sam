@@ -169,11 +169,15 @@ def test_a_number_json_cannot_hold_is_refused_not_carried(server: tuple[str, int
     assert body == {"refused": [{"input": "shift_min", "reason": "not_a_number"}]}
 
 
-@pytest.mark.parametrize("raw", [b"not json", b"[480, 40]"])
-def test_a_body_that_is_not_a_scenario_is_refused(server: tuple[str, int], raw: bytes) -> None:
-    status, body = post(server, raw)
+def test_a_body_that_is_not_a_scenario_is_refused(server: tuple[str, int]) -> None:
+    status, body = post(server, b"[480, 40]")
     assert status == 422
     assert body == {"refused": [{"input": "scenario", "reason": "not_an_object"}]}
+
+
+def test_a_body_that_is_not_json_is_refused_by_name(server: tuple[str, int]) -> None:
+    # Before the route reads it (app/main.py, json_body; tests/test_request_bodies.py for every route).
+    assert post(server, b"not json") == (422, {"request_refused": [{"field": "request", "reason": "not_json"}]})
 
 
 def test_a_takt_too_small_to_show_in_minutes_is_refused_not_shown_as_0(server: tuple[str, int]) -> None:

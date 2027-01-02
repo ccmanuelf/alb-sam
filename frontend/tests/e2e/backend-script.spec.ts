@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { stopTree } from './helpers'
 
 // `npm run backend` runs scripts/backend.js, which starts uvicorn as its child. A signal sent to that script alone, by a
 // plain kill or a tool that stops only its own child, must still stop the backend and free the port. The web server
@@ -32,18 +33,16 @@ let started: ChildProcess | undefined
 // Its own process group, so a failed test can stop uvicorn too, even when the script itself has already gone; the
 // signal under test still goes to the script alone.
 test.afterEach(() => {
-  try {
-    if (started?.pid)
-      process.kill(-started.pid, 'SIGKILL')
-  }
-  catch {
-    // The group has already gone: nothing is left to stop.
-  }
+  if (started?.pid)
+    stopTree(started, 'SIGKILL')
   started = undefined
 })
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   test(`npm run backend stops, and frees its port, when ${signal} reaches the script alone`, async () => {
+    // Windows has no signals to send one process: Node stops the script there outright, before it can pass anything
+    // on. Ctrl-C in its console reaches the script and the backend both (scripts/backend.js).
+    test.skip(process.platform === 'win32', 'Windows has no signal to send the script alone')
     const port = await freePort()
     started = spawn(process.execPath, [script], {
       env: { ...process.env, BACKEND_PORT: String(port) },

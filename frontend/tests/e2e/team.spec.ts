@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { stopTree } from './helpers'
 
 // Team mode and roles through the real wiring (SPEC S7, D5, AC7), as in the Sequence builder's
 // frontend/tests/e2e/team.spec.ts (main 621b14c): the Admin turns team mode on, creates a Reader, a Creator and a
@@ -59,13 +60,8 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(() => {
-  try {
-    if (started?.pid)
-      process.kill(-started.pid, 'SIGTERM')
-  }
-  catch {
-    // The group has already gone: nothing is left to stop.
-  }
+  if (started?.pid)
+    stopTree(started, 'SIGTERM')
   started = undefined
   rmSync(folder, { recursive: true, force: true })
 })

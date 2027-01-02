@@ -174,7 +174,7 @@ format; none of them was measured.
 
 ## Install, run and test
 
-You need Node.js at a version `frontend/package.json` allows, Python 3.13 and uv.
+You need Node.js at a version `frontend/package.json` allows, Python 3.13 and uv. On macOS or Linux:
 
 ```bash
 cd backend
@@ -190,9 +190,31 @@ npm test
 npm run test:e2e
 ```
 
-To run the copy check too, set `OWNER_CHECKSUMS_URL` before `pytest`, as `.github/workflows/checks.yml` does.
+On Windows, in PowerShell, only the backend's lines differ, since a virtual environment keeps its Python in
+`.venv\Scripts` there; each command calls that Python by its path, so the environment need not be activated:
 
-To run the app, build the page and start the backend, then open http://127.0.0.1:8721:
+```powershell
+cd backend
+uv venv .venv
+uv pip install --python .venv\Scripts\python.exe --require-hashes -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest
+
+cd ..\frontend
+npm ci
+npm run test:browser-install
+npm run typecheck
+npm test
+npm run test:e2e
+```
+
+`npm run backend` finds the backend's Python in either place by itself. On Windows, the two browser tests that send a
+signal to `npm run backend` alone are skipped: Windows has no such signals (`frontend/tests/e2e/backend-script.spec.ts`).
+
+To run the copy check too, set `OWNER_CHECKSUMS_URL` before `pytest`, as `.github/workflows/checks.yml` does (in
+PowerShell, `$env:OWNER_CHECKSUMS_URL = "<url>"`).
+
+To run the app, build the page and start the backend, then open http://127.0.0.1:8721 (the same commands on macOS,
+Linux and Windows); Ctrl-C stops it:
 
 ```bash
 cd frontend
@@ -208,8 +230,8 @@ machine: without it, passwords and session cookies cross the network in the clea
 browser sent and sends `X-Forwarded-Proto` and `X-Forwarded-For`, which the backend trusts from 127.0.0.1 only: the
 cookie is then marked Secure, and wrong passwords are counted per real client address. The app ships no proxy.
 
-To host the public demo, build the page and install the backend's runtime dependencies on the host, then start the
-backend with `ALB_SAM_DEMO=1`, bound to the address and port the host gives (here, a `PORT` variable and every
+To host the public demo, build the page and install the backend's runtime dependencies on the host (a Linux host,
+as these commands are written), then start the backend with `ALB_SAM_DEMO=1`, bound to the address and port the host gives (here, a `PORT` variable and every
 address, `0.0.0.0`; use whatever your host names):
 
 ```bash
@@ -406,7 +428,7 @@ la cookie se marca Secure y las contraseñas equivocadas se cuentan por la direc
 incluye un proxy.
 
 Para alojar la demostración pública, construya la página e instale las dependencias de ejecución del backend en el
-servidor, y luego inicie el backend con `ALB_SAM_DEMO=1`, ligado a la dirección y el puerto que da el servidor (aquí,
+servidor (un servidor Linux, como están escritos estos comandos), y luego inicie el backend con `ALB_SAM_DEMO=1`, ligado a la dirección y el puerto que da el servidor (aquí,
 una variable `PORT` y todas las direcciones, `0.0.0.0`; use lo que su servidor indique):
 
 ```bash
@@ -449,4 +471,7 @@ La aplicación que lee un archivo lo calcula con sus propias cuentas: ALB-SAM nu
 cargado aquí un archivo, rigen las cuentas de ALB-SAM; eso no quiere decir que la otra aplicación esté mal.
 
 El botón Guía de la barra superior abre la guía de uso, en inglés y en español: una sección por función, con sus fórmulas y ejemplos resueltos, cada uno con su fuente. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en
-inglés). Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
+inglés). Instalación, uso y pruebas: los comandos de arriba, en macOS o Linux y en Windows con PowerShell, donde solo
+cambian las líneas del backend, porque el entorno virtual guarda su Python en `.venv\Scripts`
+(`.venv\Scripts\python.exe`, llamado por su ruta, sin activar el entorno); en Windows se omiten las dos pruebas de
+navegador que envían una señal solo a `npm run backend`, porque Windows no tiene esas señales. Licencia MIT. Hecho por Manuel Campos.

@@ -50,6 +50,14 @@ MAX_ACCOUNT_BODY = 16 * 1024
 MAX_HANDOFF_BODY = 3 * MAX_FILE_BYTES
 
 
+class RequestRefused(ValueError):
+    """A route's JSON body was refused before the route read it (json_body, in create_app). Each item names why."""
+
+    def __init__(self, problems: list[dict[str, Any]]):
+        super().__init__("; ".join(f"{p['field']}: {p['reason']}" for p in problems))
+        self.problems = problems
+
+
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None,
                session_seconds: float | None = None, first_wait_seconds: float | None = None,
                demo_idle_seconds: float = demo_copies.IDLE_SECONDS, demo_cap: int = demo_copies.MAX_VISITORS,
@@ -263,20 +271,37 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return Response(content=text, media_type="application/json")
 
+    async def json_body(request: Request) -> Any:
+        """A route's JSON request body, read here for every route that takes one (the account routes, the hand-off
+        comparison and the file routes read theirs their own way). It is read up to the file reader's limit, so a larger body is refused without being held whole,
+        and its nesting is held to the balance file's own limit (balance_file.too_deep), so a body nested past Python's
+        recursion limit is refused by name rather than failing the route. NaN and the like still reach the route,
+        which refuses them by input, as before."""
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FILE_BYTES:
+                raise RequestRefused([{"field": "request", "reason": "too_large",
+                                       "limit_mb": MAX_FILE_BYTES // (1024 * 1024)}])
+        deep = RequestRefused([{"field": "request", "reason": "too_deep", "limit": balance_file.MAX_DEPTH}])
+        try:
+            data = json.loads(bytes(body))
+        except RecursionError:
+            raise deep from None
+        except ValueError:
+            raise RequestRefused([{"field": "request", "reason": "not_json"}]) from None
+        if balance_file.too_deep(data):
+            raise deep
+        return data
+
+    @app.exception_handler(RequestRefused)
+    def request_refused(_request: Any, exc: RequestRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"request_refused": exc.problems})
+
     @app.post("/api/takt")
     async def takt_line(request: Request) -> dict[str, Any]:
         # A scenario is worked out and answered, not kept: nothing here writes to the database.
-        try:
-            body = await request.json()
-        except ValueError:
-            body = None
-        return takt(body)
-
-    async def balance_body(request: Request) -> Any:
-        try:
-            return await request.json()
-        except ValueError:
-            return None
+        return takt(await json_body(request))
 
     def stored(key: str, version: int) -> str:
         try:
@@ -289,12 +314,12 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         # Stations proposed for a loaded sequence against its scenario's target cycle, with the page's operators and
         # grades when it sends them, their people, the line's machines and its capacity, with the actual result's
         # efficiencies when it sends one. Nothing is kept.
-        return propose(await balance_body(request), stored)
+        return propose(await json_body(request), stored)
 
     @app.post("/api/balance/stations")
     async def balance_stations(request: Request) -> dict[str, Any]:
         # The page's current stations worked out again, after a hand move when the request carries one. Nothing is kept.
-        return restation(await balance_body(request), stored)
+        return restation(await json_body(request), stored)
 
     @app.exception_handler(BadRequest)
     def balance_refused(_request: Any, exc: BadRequest) -> JSONResponse:
@@ -332,7 +357,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     @app.post("/api/balance/file")
     async def write_balance_file(request: Request) -> JSONResponse:
         # The balance file for the page's balance, worked out again here, to download. Nothing is kept.
-        data = balance_file.export(await balance_body(request), stored, _now())
+        data = balance_file.export(await json_body(request), stored, _now())
         return JSONResponse(content=data)
 
     @app.post("/api/balance/file/read")
@@ -384,7 +409,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     async def answer_front_door(request: Request) -> dict[str, Any]:
         # "Can my line make N pieces today with these people?" for a released sequence (app/front_door.py): the
         # engineer screens' own functions, worked out and answered. Nothing is kept.
-        return front_door.answer(await balance_body(request), stored)
+        return front_door.answer(await json_body(request), stored)
 
     @app.get("/api/front-door/export/{kind}")
     def export_front_door(request: Request, kind: Literal["csv", "xlsx", "pdf"], key: str, version: int,
@@ -438,11 +463,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
             raise HTTPException(status_code=403, detail="the public demo keeps no rate card: its rates are placeholders;"
                                                         " run the app on your own machine to keep one")
         try:
-            body = await request.json()
-        except ValueError:
-            body = None
-        try:
-            kept, new = storage.save_rate_card(costing.read_card(body))
+            kept, new = storage.save_rate_card(costing.read_card(await json_body(request)))
         except StaleCard as exc:
             return JSONResponse(status_code=409, content={
                 "detail": f"the rate card was changed since this one was opened: version {exc.newest} is the newest;"
@@ -456,7 +477,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     async def cost(request: Request) -> dict[str, Any]:
         # The cost view for the page's stations, operators and grades, worked out again with the rate card. Nothing
         # is kept.
-        return cost_of(await balance_body(request))
+        return cost_of(await json_body(request))
 
     @app.exception_handler(costing.RateCardRefused)
     def rate_card_refused(_request: Any, exc: costing.RateCardRefused) -> JSONResponse:

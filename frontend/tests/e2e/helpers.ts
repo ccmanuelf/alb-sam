@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test'
+import type { ChildProcess } from 'node:child_process'
+import { stopChild } from '../../scripts/platform.js'
 
 export type Rgb = [number, number, number]
 
@@ -146,4 +148,21 @@ export async function locatePixel(page: Page, name: string, above: number) {
 export async function goToDark(page: Page) {
   await page.getByRole('button', { name: 'Dark', exact: true }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
+}
+
+// Stops a process started with `detached: true` and everything it started (the backend script and its uvicorn): by
+// its process group on macOS and Linux, with `signal`; on Windows, which has neither groups nor signals, with
+// `taskkill /PID <pid> /T /F` on its tree, or a plain kill if taskkill fails (scripts/platform.js, stopChild). A group
+// or tree already gone is left as it is.
+export function stopTree(child: ChildProcess, signal: NodeJS.Signals) {
+  if (process.platform === 'win32') {
+    stopChild(child)
+    return
+  }
+  try {
+    process.kill(-child.pid!, signal)
+  }
+  catch {
+    // The group has already gone: nothing is left to stop.
+  }
 }
