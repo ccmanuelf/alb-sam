@@ -262,7 +262,8 @@ def test_a_scenario_refused_by_takt_is_refused_here_too(server: tuple[str, int],
     assert body == {"refused": [{"input": "demand_pieces", "reason": "not_positive"}]}
 
 
-@pytest.mark.parametrize("raw", [b"not json", b"[1]", b'{"scenario": {}}'])
+# A body that is not JSON is refused before the route reads it (tests/test_request_bodies.py).
+@pytest.mark.parametrize("raw", [b"[1]", b'{"scenario": {}}'])
 def test_a_body_that_is_not_a_balance_request_is_refused(server: tuple[str, int], raw: bytes) -> None:
     status, body = post(server, "/api/balance", raw)
     assert status == 422

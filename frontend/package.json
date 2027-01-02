@@ -12,8 +12,8 @@
     "backend": "node scripts/backend.js",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
-    "test:browser-install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install --only-shell chromium",
-    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test"
+    "test:browser-install": "node scripts/playwright.js install --only-shell chromium",
+    "test:e2e": "node scripts/playwright.js test"
   },
   "dependencies": {
     "@fontsource/archivo": "5.3.0",
